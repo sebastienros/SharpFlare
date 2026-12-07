@@ -1,6 +1,6 @@
 # SharpFlare artwork
 
-A white C# sharp (`#`) crossed by a golden flare lightning bolt over a subtle edge-cloud silhouette, on a rounded violet-to-orange gradient tile representing .NET meeting Cloudflare Workers.
+A white C# sharp (`#`) paired with a glowing golden flare flame over a subtle edge-cloud silhouette, on a rounded violet-to-orange gradient tile representing .NET meeting Cloudflare Workers.
 
 | Asset | Display size | PNG pixels | Use |
 | --- | --- | --- | --- |

@@ -154,7 +154,7 @@ node tests/run-integration-tests.mjs
 
 ## Benchmarks (TypeScript vs Rust `workers-rs` 0.9 vs SharpFlare C# / NetWasm)
 
-Measured inside Cloudflare's `workerd` runtime via Wrangler on `darwin-arm64` (full methodology and raw data in [benchmarks/results.json](benchmarks/results.json) and [docs/_content/sharpflare/benchmarks.md](docs/_content/sharpflare/benchmarks.md)):
+Measured inside Cloudflare's `workerd` runtime via Wrangler on `darwin-arm64` — see the **[full benchmark report & methodology](https://sebastienros.github.io/SharpFlare/benchmarks/)** on the docs site (raw data in [benchmarks/results.json](benchmarks/results.json)):
 
 | Metric | TypeScript (V8 JS) | Rust (`workers-rs` 0.9) | SharpFlare (C# / NetWasm) |
 | :--- | ---: | ---: | ---: |
@@ -165,6 +165,10 @@ Measured inside Cloudflare's `workerd` runtime via Wrangler on `darwin-arm64` (f
 | **CPU Sieve 100k** (RPS / handler CPU) | 339 req/s · 2.210 ms | 1,321 req/s · 0.150 ms | **1,193 req/s · 0.173 ms** (**3.5× TS**) |
 | **KV Read** (RPS / handler CPU) | 1,131 req/s · 2.940 ms | 1,232 req/s · 2.820 ms | **1,064 req/s · 2.952 ms** |
 
+- **3.5× higher throughput & 12.8× lower CPU time** than TypeScript on CPU-bound compute (~90% of Rust `workers-rs`).
+- **Source-generated `System.Text.Json`** matches TypeScript handler CPU (`0.620 ms` vs `0.610 ms`).
+- **616.4 KB gzipped** total upload — nearly **5× below** Cloudflare's 3 MB Free-tier limit.
+
 Reproduce locally:
 ```bash
 node benchmarks/run-benchmarks.mjs
@@ -172,25 +176,27 @@ node benchmarks/run-benchmarks.mjs
 
 ---
 
-## Documentation Website (Built with Douze)
+## Documentation
 
-The static documentation site lives in `docs/` and is built with [Douze](https://github.com/sebastienros/douze) for GitHub Pages ([sebastienros.github.io/SharpFlare](https://sebastienros.github.io/SharpFlare/)):
+Full guides, Cloudflare API references, Worker recipes, benchmarks, limitations, and licensing details live on the documentation website:
+
+**https://sebastienros.github.io/SharpFlare/**
+
+- [Getting Started](https://sebastienros.github.io/SharpFlare/guide/getting-started/)
+- [Architecture](https://sebastienros.github.io/SharpFlare/guide/architecture/)
+- [Developing Locally](https://sebastienros.github.io/SharpFlare/guide/developing/) & [Deploying to Cloudflare](https://sebastienros.github.io/SharpFlare/guide/deploying/)
+- [Worker Types (HTTP, Cron, Durable Objects, Queues, Service Bindings, WebSockets, Tail)](https://sebastienros.github.io/SharpFlare/workers/)
+- [Cloudflare APIs & Bindings (Env, Secrets, KV, R2, D1, Fetch, Cache, AI, Vectorize, Hyperdrive)](https://sebastienros.github.io/SharpFlare/bindings/)
+- [Benchmarks](https://sebastienros.github.io/SharpFlare/benchmarks/)
+- [Limitations](https://sebastienros.github.io/SharpFlare/guide/limitations/)
+- [Licensing (MIT + NetWasm Community License 1.0)](https://sebastienros.github.io/SharpFlare/guide/licensing/)
+
+Build or preview the Douze documentation site locally:
 
 ```bash
 douze serve -s docs     # http://localhost:8080/SharpFlare/
 douze -s docs --plain   # builds docs/_site/SharpFlare
 ```
-
-Key guides:
-- [Getting Started](docs/_content/SharpFlare/guide/getting-started.md)
-- [Architecture](docs/_content/SharpFlare/guide/architecture.md)
-- [Developing Locally](docs/_content/SharpFlare/guide/developing.md)
-- [Deploying to Cloudflare](docs/_content/SharpFlare/guide/deploying.md)
-- [Worker Types (HTTP, Cron, Durable Objects, Queues, Services, WebSockets, Tail)](docs/_content/SharpFlare/workers/index.md)
-- [Cloudflare APIs & Bindings](docs/_content/SharpFlare/bindings/index.md)
-- [Benchmarks](docs/_content/SharpFlare/benchmarks.md)
-- [Limitations](docs/_content/SharpFlare/guide/limitations.md)
-- [Licensing (MIT + NetWasm Community License 1.0)](docs/_content/SharpFlare/guide/licensing.md)
 
 ---
 

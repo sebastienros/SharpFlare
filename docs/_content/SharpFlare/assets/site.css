@@ -668,8 +668,10 @@ kbd {
   transform-origin: left;
   animation: grow 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
-.bench-row[data-generator="douze"] .bench-bar { background: var(--accent); }
-.bench-row[data-generator="douze"] .bench-label { color: var(--accent-ink); }
+.bench-row[data-generator="douze"] .bench-bar,
+.bench-row[data-generator="sharpflare"] .bench-bar { background: var(--accent); }
+.bench-row[data-generator="douze"] .bench-label,
+.bench-row[data-generator="sharpflare"] .bench-label { color: var(--accent-ink); }
 .bench-value { font: 600 13.5px/1 var(--font-mono); text-align: right; color: var(--ink-2); }
 @keyframes grow { from { transform: scaleX(0); } }
 

@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices.JavaScript;
+using System.Text;
 using System.Text.Json;
 using SharpFlare.Internal;
 using SharpFlare.Interop;
@@ -19,19 +20,33 @@ public sealed class CfTailItem
     public static IReadOnlyList<CfTailItem> FromJsArray(JSObject events)
     {
         var json = CfInterop.TailSerializeEventsJson(events);
-        var dtos = JsonSerializer.Deserialize(json, SharpFlareJsonContext.Default.ListTailItemDto) ?? [];
-        var list = new List<CfTailItem>(dtos.Count);
-        foreach (var dto in dtos)
+        var bytes = Encoding.UTF8.GetBytes(json);
+        var reader = new Utf8JsonReader(bytes);
+        var list = new List<CfTailItem>();
+        if (!reader.Read() || reader.TokenType != JsonTokenType.StartArray) return list;
+
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
         {
+            if (reader.TokenType != JsonTokenType.StartObject) { reader.Skip(); continue; }
+            string? scriptName = null, outcome = null, logsJson = null, exceptionsJson = null;
+            double? ts = null;
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+            {
+                if (reader.TokenType != JsonTokenType.PropertyName) continue;
+                if (reader.ValueTextEquals("scriptName"u8)) { reader.Read(); scriptName = SharpFlareJson.GetNullableString(ref reader); }
+                else if (reader.ValueTextEquals("outcome"u8)) { reader.Read(); outcome = SharpFlareJson.GetNullableString(ref reader); }
+                else if (reader.ValueTextEquals("eventTimestamp"u8)) { reader.Read(); ts = SharpFlareJson.GetNullableDouble(ref reader); }
+                else if (reader.ValueTextEquals("logsJson"u8)) { reader.Read(); logsJson = SharpFlareJson.GetNullableString(ref reader); }
+                else if (reader.ValueTextEquals("exceptionsJson"u8)) { reader.Read(); exceptionsJson = SharpFlareJson.GetNullableString(ref reader); }
+                else { reader.Read(); reader.Skip(); }
+            }
             list.Add(new CfTailItem
             {
-                ScriptName = dto.ScriptName,
-                Outcome = dto.Outcome,
-                EventTimestamp = dto.EventTimestamp.HasValue
-                    ? DateTimeOffset.FromUnixTimeMilliseconds((long)dto.EventTimestamp.Value)
-                    : null,
-                LogsJson = dto.LogsJson ?? "[]",
-                ExceptionsJson = dto.ExceptionsJson ?? "[]",
+                ScriptName = scriptName,
+                Outcome = outcome,
+                EventTimestamp = ts.HasValue ? DateTimeOffset.FromUnixTimeMilliseconds((long)ts.Value) : null,
+                LogsJson = logsJson ?? "[]",
+                ExceptionsJson = exceptionsJson ?? "[]",
             });
         }
         return list;

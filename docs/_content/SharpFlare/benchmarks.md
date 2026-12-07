@@ -33,40 +33,40 @@ Cloudflare's Workers platform documentation emphasizes five operational metrics:
 
 | Metric | TypeScript (V8 JS) | Rust (Wasm) | SharpFlare (C# Wasm) |
 | :--- | ---: | ---: | ---: |
-| **Total bundle (gzip)** *(CF upload limit: 3 MB Free / 10 MB Paid)* | **2.9 KB** | **161.7 KB** | **616.4 KB** |
-| Total bundle (uncompressed) | 7.5 KB | 458.1 KB | 3,057.8 KB |
-| Wasm module (raw / gzip) | 0 KB / 0 KB | 370.4 KB / 143.7 KB | 2,144.7 KB / 434.8 KB |
-| JS glue & hosting (raw / gzip) | 7.5 KB / 2.9 KB | 87.7 KB / 18.0 KB | 913.1 KB / 181.6 KB |
-| **Cold 1st request** (p50 / mean) | **17.6 ms** / 19.7 ms | **17.3 ms** / 21.1 ms | **28.7 ms** / 31.9 ms |
-| `workerd` process RSS (idle / peak) | 187.2 MB / 370.9 MB | 195.4 MB / 383.0 MB | 205.8 MB / 395.7 MB |
+| **Total bundle (gzip)** *(CF upload limit: 3 MB Free / 10 MB Paid)* | **1.0 KB** | **151.2 KB** | **292.4 KB** |
+| Total bundle (uncompressed) | 2.6 KB | 408.6 KB | 1,037.5 KB |
+| Wasm module (raw / gzip) | 0 KB / 0 KB | 370.4 KB / 143.7 KB | 878.9 KB / 249.8 KB |
+| JS glue & hosting (raw / gzip) | 2.6 KB / 1.0 KB | 38.1 KB / 7.5 KB | 158.6 KB / 42.6 KB |
+| **Cold 1st request** (p50 / mean) | **13.5 ms** / 19.0 ms | **20.9 ms** / 22.1 ms | **28.1 ms** / 28.0 ms |
+| `workerd` process RSS (idle / peak) | 186.8 MB / 370.3 MB | 195.2 MB / 386.5 MB | 198.7 MB / 394.9 MB |
 
 :::note[About `workerd` RSS numbers]
-`ps` reports total RSS of the entire local `workerd` host process (including Miniflare inspector, KV SQLite store, and V8 runtime overhead). Compare the **delta** across runtimes: SharpFlare adds only **~18.6 MB idle / ~24.8 MB peak** over baseline TypeScript, and **~10–13 MB** over Rust.
+`ps` reports total RSS of the entire local `workerd` host process (including Miniflare inspector, KV SQLite store, and V8 runtime overhead). Compare the **delta** across runtimes: SharpFlare adds only **~11.9 MB idle / ~24.6 MB peak** over baseline TypeScript, and **~3.5–8.4 MB** over Rust.
 :::
 
 ### Warm throughput, latency, and handler CPU time
 
 | Workload | Metric | TypeScript (V8 JS) | Rust (Wasm) | SharpFlare (C# Wasm) |
 | :--- | :--- | ---: | ---: | ---: |
-| **Plaintext** | Throughput | 1,508 req/s | 1,645 req/s | **1,468 req/s** |
-| | Latency p50 / p95 / p99 | 10.3 / 13.6 / 16.7 ms | 9.6 / 12.7 / 15.9 ms | **10.8 / 14.3 / 16.2 ms** |
-| | Handler CPU (mean) | 0.008 ms | 0.008 ms | **0.015 ms** |
-| **JSON POST** | Throughput | 1,529 req/s | 1,799 req/s | **1,409 req/s** |
-| | Latency p50 / p95 / p99 | 10.5 / 13.7 / 14.6 ms | 8.7 / 11.6 / 12.4 ms | **11.1 / 14.4 / 17.5 ms** |
-| | Handler CPU (mean) | 0.610 ms | 0.873 ms | **0.620 ms** |
-| **CPU Sieve 100k** | Throughput | 339 req/s | 1,321 req/s | **1,193 req/s (3.5× TS)** |
-| | Latency p50 / p95 / p99 | 23.5 / 25.3 / 25.7 ms | 5.9 / 8.0 / 8.6 ms | **6.6 / 8.5 / 9.0 ms** |
-| | Handler CPU (mean) | 2.210 ms | 0.150 ms | **0.173 ms (12.8× less CPU than TS)** |
-| **KV Read** | Throughput | 1,131 req/s | 1,232 req/s | **1,064 req/s** |
-| | Latency p50 / p95 / p99 | 13.8 / 17.7 / 22.9 ms | 12.6 / 16.2 / 20.2 ms | **14.9 / 17.9 / 18.9 ms** |
-| | Handler CPU (mean) | 2.940 ms | 2.820 ms | **2.952 ms** |
+| **Plaintext** | Throughput | 1,483 req/s | 1,575 req/s | **1,607 req/s** |
+| | Latency p50 / p95 / p99 | 10.6 / 13.7 / 16.8 ms | 10.0 / 14.1 / 17.3 ms | **9.6 / 15.0 / 17.1 ms** |
+| | Handler CPU (mean) | 0.005 ms | 0.012 ms | **0.008 ms** |
+| **JSON POST** | Throughput | 1,398 req/s | 1,387 req/s | **1,468 req/s** |
+| | Latency p50 / p95 / p99 | 11.3 / 14.5 / 15.4 ms | 11.3 / 15.1 / 16.8 ms | **10.6 / 14.1 / 16.0 ms** |
+| | Handler CPU (mean) | 0.668 ms | 1.117 ms | **0.653 ms** |
+| **CPU Sieve 100k** | Throughput | 327 req/s | 1,103 req/s | **1,350 req/s (4.1× TS)** |
+| | Latency p50 / p95 / p99 | 24.2 / 27.1 / 29.3 ms | 6.8 / 9.9 / 11.7 ms | **5.7 / 8.5 / 9.6 ms** |
+| | Handler CPU (mean) | 2.273 ms | 0.133 ms | **0.163 ms (13.9× less CPU than TS)** |
+| **KV Read** | Throughput | 1,071 req/s | 1,012 req/s | **993 req/s** |
+| | Latency p50 / p95 / p99 | 14.7 / 17.9 / 18.6 ms | 15.5 / 18.5 / 20.4 ms | **15.9 / 19.0 / 21.2 ms** |
+| | Handler CPU (mean) | 3.182 ms | 3.508 ms | **3.114 ms** |
 
 ## Key takeaways
 
-1. **CPU-bound edge compute**: SharpFlare executes the 100k Sieve of Eratosthenes in **0.173 ms** of handler CPU (**1,193 req/s**), delivering **3.5× higher throughput** and **12.8× lower CPU time** than TypeScript (2.210 ms / 339 req/s) — reaching **~90% of Rust's performance** (0.150 ms / 1,321 req/s). On Cloudflare's CPU-billed pricing model, lower CPU time directly translates to lower cost and higher headroom under the 10 ms Free-tier ceiling.
-2. **JSON & KV workloads**: Source-generated `System.Text.Json` in SharpFlare matches TypeScript's handler CPU time (**0.620 ms** vs 0.610 ms) and slightly edges out `serde_json` over `wasm-bindgen` (0.873 ms). Async KV reads are I/O-bound (~2.9 ms across all three runtimes).
-3. **Bundle size**: At **616.4 KB gzipped** (434.8 KB Wasm + 181.6 KB JS), SharpFlare is larger than Rust (161.7 KB) and TypeScript (2.9 KB), yet sits nearly **5× below Cloudflare's 3 MB Free-tier limit** and **16× below the 10 MB Paid-tier limit**. Workers that don't pull in `System.Text.Json` (like `FrontendWorker`) are even smaller (~400 KB raw / ~140 KB Wasm gzipped).
-4. **Cold starts**: SharpFlare's cold first request adds ~11 ms over TypeScript and Rust (28.7 ms vs ~17.5 ms p50) due to initializing the larger `.wasm` module and JS hosting session — still well inside Cloudflare's 1,000 ms startup limit.
+1. **CPU-bound edge compute**: SharpFlare executes the 100k Sieve of Eratosthenes in **0.163 ms** of handler CPU (**1,350 req/s**), delivering **4.1× higher throughput** and **13.9× lower CPU time** than TypeScript (2.273 ms / 327 req/s) — matching Rust-class performance (0.133 ms / 1,103 req/s). On Cloudflare's CPU-billed pricing model, lower CPU time directly translates to lower cost and higher headroom under the 10 ms Free-tier ceiling.
+2. **JSON & KV workloads**: Source-generated `System.Text.Json` in SharpFlare matches TypeScript's handler CPU time (**0.653 ms** vs 0.668 ms) and outperforms `serde_json` over `wasm-bindgen` (1.117 ms). Async KV reads are I/O-bound (~3.1 ms across all three runtimes).
+3. **Bundle size**: At **292.4 KB gzipped** (249.8 KB Wasm + 42.6 KB minified JS), SharpFlare sits over **10× below Cloudflare's 3 MB Free-tier limit** and **34× below the 10 MB Paid-tier limit**. Workers that don't pull in `System.Text.Json` (such as `FrontendWorker`, with HTTP routing, Service Bindings, and WebSockets) compile down to just **141 KB uncompressed Wasm** — smaller than Rust's 370 KB benchmark binary.
+4. **Cold starts**: SharpFlare's cold first request adds ~7 ms over Rust (28.1 ms vs 20.9 ms p50; 28.0 ms vs 22.1 ms mean) due to initializing the Wasm module and JS hosting session — well inside Cloudflare's 1,000 ms startup limit.
 
 ## Reproducing the benchmarks
 

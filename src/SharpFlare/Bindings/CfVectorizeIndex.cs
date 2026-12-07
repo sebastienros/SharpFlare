@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices.JavaScript;
-using System.Text.Json;
 using SharpFlare.Internal;
 using SharpFlare.Interop;
 
@@ -28,15 +27,15 @@ public sealed class CfVectorizeIndex
     public Task<string> QueryJsonAsync(double[] vector, CfVectorizeQueryOptions? options = null)
     {
         string? optionsJson = null;
-        if (options is not null)
+        if (options is not null && (options.TopK.HasValue || options.Namespace is not null || options.ReturnValues.HasValue || options.ReturnMetadata is not null))
         {
-            optionsJson = JsonSerializer.Serialize(new VectorizeQueryOptionsDto
+            optionsJson = SharpFlareJson.WriteObject(w =>
             {
-                TopK = options.TopK,
-                Namespace = options.Namespace,
-                ReturnValues = options.ReturnValues,
-                ReturnMetadata = options.ReturnMetadata,
-            }, SharpFlareJsonContext.Default.VectorizeQueryOptionsDto);
+                if (options.TopK.HasValue) w.WriteNumber("topK"u8, options.TopK.Value);
+                if (options.Namespace is not null) w.WriteString("namespace"u8, options.Namespace);
+                if (options.ReturnValues.HasValue) w.WriteBoolean("returnValues"u8, options.ReturnValues.Value);
+                if (options.ReturnMetadata is not null) w.WriteString("returnMetadata"u8, options.ReturnMetadata);
+            });
         }
         return CfInterop.VectorizeQueryJsonAsync(Handle, vector, optionsJson);
     }

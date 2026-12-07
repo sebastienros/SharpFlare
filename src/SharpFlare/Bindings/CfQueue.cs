@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Runtime.InteropServices.JavaScript;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using SharpFlare.Internal;
@@ -11,19 +13,34 @@ namespace SharpFlare
     /// </summary>
     public sealed class CfQueueMessage
     {
-        private readonly QueueMessageMetaDto _meta;
-
         public JSObject Handle { get; }
-        public string Id => _meta.Id;
-        public DateTimeOffset Timestamp => DateTimeOffset.FromUnixTimeMilliseconds((long)_meta.TimestampMs);
-        public int Attempts => _meta.Attempts;
+        public string Id { get; }
+        public DateTimeOffset Timestamp { get; }
+        public int Attempts { get; }
 
         internal CfQueueMessage(JSObject handle)
         {
             Handle = handle ?? throw new ArgumentNullException(nameof(handle));
             var metaJson = CfInterop.QueueMessageGetMetaJson(handle);
-            _meta = JsonSerializer.Deserialize(metaJson, SharpFlareJsonContext.Default.QueueMessageMetaDto)
-                ?? new QueueMessageMetaDto();
+            var bytes = Encoding.UTF8.GetBytes(metaJson);
+            var reader = new Utf8JsonReader(bytes);
+            string id = string.Empty;
+            double tsMs = 0;
+            int attempts = 0;
+            if (reader.Read() && reader.TokenType == JsonTokenType.StartObject)
+            {
+                while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+                {
+                    if (reader.TokenType != JsonTokenType.PropertyName) continue;
+                    if (reader.ValueTextEquals("id"u8)) { reader.Read(); id = SharpFlareJson.GetNullableString(ref reader) ?? string.Empty; }
+                    else if (reader.ValueTextEquals("timestampMs"u8)) { reader.Read(); tsMs = SharpFlareJson.GetNullableDouble(ref reader) ?? 0; }
+                    else if (reader.ValueTextEquals("attempts"u8)) { reader.Read(); attempts = SharpFlareJson.GetNullableInt32(ref reader) ?? 0; }
+                    else { reader.Read(); reader.Skip(); }
+                }
+            }
+            Id = id;
+            Timestamp = DateTimeOffset.FromUnixTimeMilliseconds((long)tsMs);
+            Attempts = attempts;
         }
 
         public string BodyText => CfInterop.QueueMessageGetBodyText(Handle);
@@ -116,18 +133,25 @@ namespace SharpFlare.Bindings
 
         public Task SendBatchAsync(IEnumerable<CfQueueSendRequest> messages, int? delaySeconds = null)
         {
-            var items = new List<QueueBatchItemDto>();
-            foreach (var msg in messages)
+            var buffer = new ArrayBufferWriter<byte>(256);
+            using (var writer = new Utf8JsonWriter(buffer))
             {
-                using var doc = JsonDocument.Parse(msg.RawJsonBody);
-                items.Add(new QueueBatchItemDto
+                writer.WriteStartArray();
+                foreach (var msg in messages)
                 {
-                    Body = doc.RootElement.Clone(),
-                    ContentType = msg.ContentType,
-                    DelaySeconds = msg.DelaySeconds,
-                });
+                    writer.WriteStartObject();
+                    writer.WritePropertyName("body"u8);
+                    writer.WriteRawValue(msg.RawJsonBody);
+                    writer.WriteString("contentType"u8, msg.ContentType);
+                    if (msg.DelaySeconds.HasValue)
+                    {
+                        writer.WriteNumber("delaySeconds"u8, msg.DelaySeconds.Value);
+                    }
+                    writer.WriteEndObject();
+                }
+                writer.WriteEndArray();
             }
-            var batchJson = JsonSerializer.Serialize(items, SharpFlareJsonContext.Default.ListQueueBatchItemDto);
+            var batchJson = Encoding.UTF8.GetString(buffer.WrittenSpan);
             return CfInterop.QueueSendBatchJsonAsync(Handle, batchJson, delaySeconds);
         }
     }

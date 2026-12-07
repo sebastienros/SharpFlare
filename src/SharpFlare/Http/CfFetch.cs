@@ -1,4 +1,3 @@
-using System.Text.Json;
 using SharpFlare.Internal;
 using SharpFlare.Interop;
 
@@ -25,17 +24,7 @@ public static class CfFetch
 {
     public static async Task<CfResponse> FetchAsync(string url, CfFetchInit? init = null)
     {
-        string? cfJson = null;
-        if (init is not null && (init.CacheTtl.HasValue || init.CacheEverything.HasValue || init.CacheKey is not null))
-        {
-            cfJson = JsonSerializer.Serialize(new FetchCfOptionsDto
-            {
-                CacheTtl = init.CacheTtl,
-                CacheEverything = init.CacheEverything,
-                CacheKey = init.CacheKey,
-            }, SharpFlareJsonContext.Default.FetchCfOptionsDto);
-        }
-
+        var cfJson = SerializeCfOptions(init);
         var handle = await CfInterop.FetchUrlAsync(
             url,
             init?.Method ?? "GET",
@@ -48,18 +37,23 @@ public static class CfFetch
 
     public static async Task<CfResponse> FetchAsync(CfRequest request, CfFetchInit? cfOptions = null)
     {
-        string? cfJson = null;
-        if (cfOptions is not null && (cfOptions.CacheTtl.HasValue || cfOptions.CacheEverything.HasValue || cfOptions.CacheKey is not null))
-        {
-            cfJson = JsonSerializer.Serialize(new FetchCfOptionsDto
-            {
-                CacheTtl = cfOptions.CacheTtl,
-                CacheEverything = cfOptions.CacheEverything,
-                CacheKey = cfOptions.CacheKey,
-            }, SharpFlareJsonContext.Default.FetchCfOptionsDto);
-        }
-
+        var cfJson = SerializeCfOptions(cfOptions);
         var handle = await CfInterop.FetchRequestAsync(request.Handle, cfJson);
         return new CfResponse(handle);
+    }
+
+    private static string? SerializeCfOptions(CfFetchInit? init)
+    {
+        if (init is null || (!init.CacheTtl.HasValue && !init.CacheEverything.HasValue && init.CacheKey is null))
+        {
+            return null;
+        }
+
+        return SharpFlareJson.WriteObject(w =>
+        {
+            if (init.CacheTtl.HasValue) w.WriteNumber("cacheTtl"u8, init.CacheTtl.Value);
+            if (init.CacheEverything.HasValue) w.WriteBoolean("cacheEverything"u8, init.CacheEverything.Value);
+            if (init.CacheKey is not null) w.WriteString("cacheKey"u8, init.CacheKey);
+        });
     }
 }

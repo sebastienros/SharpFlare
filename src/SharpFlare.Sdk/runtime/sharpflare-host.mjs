@@ -48,6 +48,16 @@ function createDeferred() {
   return { promise, handle: { resolve, reject } };
 }
 
+const requestUrlCache = new WeakMap();
+function getParsedRequestUrl(request) {
+  let parsed = requestUrlCache.get(request);
+  if (parsed === undefined) {
+    parsed = new URL(request.url);
+    requestUrlCache.set(request, parsed);
+  }
+  return parsed;
+}
+
 export function createSharpFlareHost() {
   return Object.freeze({
     // --- Environment (env) ---
@@ -97,6 +107,26 @@ export function createSharpFlareHost() {
     },
     reqGetUrl(request) {
       return request.url;
+    },
+    reqGetPathname(request) {
+      return getParsedRequestUrl(request).pathname;
+    },
+    reqGetQueryParam(request, name) {
+      return getParsedRequestUrl(request).searchParams.get(name);
+    },
+    reqGetQueryJson(request) {
+      const entries = [];
+      for (const [k, v] of getParsedRequestUrl(request).searchParams.entries()) {
+        entries.push([k, v]);
+      }
+      return JSON.stringify(entries);
+    },
+    decodeUriComponent(value) {
+      try {
+        return decodeURIComponent(value);
+      } catch {
+        return value;
+      }
     },
     reqGetHeaders(request) {
       return request.headers;

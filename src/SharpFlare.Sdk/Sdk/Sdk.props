@@ -10,6 +10,9 @@
     <NetWasmJavaScriptHosts Condition="'$(NetWasmJavaScriptHosts)' == ''">page</NetWasmJavaScriptHosts>
     <!-- Cloudflare Workers uses Web Fetch rather than WASI TLS sockets, keeping Wasm binaries small. -->
     <NetWasmTlsSupport Condition="'$(NetWasmTlsSupport)' == ''">false</NetWasmTlsSupport>
+    <!-- Squeeze extra Wasm size out of Release builds with Binaryen convergence and low-memory folding. -->
+    <NetWasmOptimizerLowMemoryUnused Condition="'$(NetWasmOptimizerLowMemoryUnused)' == '' AND '$(Configuration)' == 'Release'">true</NetWasmOptimizerLowMemoryUnused>
+    <NetWasmOptimizerConverge Condition="'$(NetWasmOptimizerConverge)' == '' AND '$(Configuration)' == 'Release'">true</NetWasmOptimizerConverge>
     <SharpFlareWorkerOutputDir Condition="'$(SharpFlareWorkerOutputDir)' == ''">$([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', 'build', 'worker'))</SharpFlareWorkerOutputDir>
     <SharpFlareWranglerCommand Condition="'$(SharpFlareWranglerCommand)' == ''">npx --yes wrangler</SharpFlareWranglerCommand>
   </PropertyGroup>

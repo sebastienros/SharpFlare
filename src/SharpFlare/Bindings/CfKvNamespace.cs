@@ -65,11 +65,14 @@ public sealed class CfKvNamespace
     public async Task<CfKvValueWithMetadata> GetWithMetadataAsync(string key, int? cacheTtl = null)
     {
         var json = await CfInterop.KvGetWithMetadataJsonAsync(Handle, key, cacheTtl);
-        var dto = JsonSerializer.Deserialize(json, SharpFlareJsonContext.Default.KvWithMetadataDto);
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+        string? value = root.TryGetProperty("value", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        JsonElement? metadata = root.TryGetProperty("metadata", out var m) && m.ValueKind != JsonValueKind.Null ? m.Clone() : null;
         return new CfKvValueWithMetadata
         {
-            Value = dto?.Value,
-            Metadata = dto?.Metadata,
+            Value = value,
+            Metadata = metadata,
         };
     }
 
@@ -90,28 +93,27 @@ public sealed class CfKvNamespace
     public async Task<CfKvListResult> ListAsync(string? prefix = null, int? limit = null, string? cursor = null)
     {
         var json = await CfInterop.KvListJsonAsync(Handle, prefix, limit, cursor);
-        var dto = JsonSerializer.Deserialize(json, SharpFlareJsonContext.Default.KvListResultDto);
-        if (dto is null)
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+        var keys = new List<CfKvKeyInfo>();
+        if (root.TryGetProperty("keys", out var keysEl) && keysEl.ValueKind == JsonValueKind.Array)
         {
-            return new CfKvListResult { ListComplete = true };
-        }
-
-        var keys = new List<CfKvKeyInfo>(dto.Keys.Count);
-        foreach (var k in dto.Keys)
-        {
-            keys.Add(new CfKvKeyInfo
+            foreach (var k in keysEl.EnumerateArray())
             {
-                Name = k.Name,
-                Expiration = k.Expiration,
-                Metadata = k.Metadata,
-            });
+                keys.Add(new CfKvKeyInfo
+                {
+                    Name = k.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() ?? string.Empty : string.Empty,
+                    Expiration = k.TryGetProperty("expiration", out var exp) && exp.ValueKind == JsonValueKind.Number && exp.TryGetInt64(out var expVal) ? expVal : null,
+                    Metadata = k.TryGetProperty("metadata", out var meta) && meta.ValueKind != JsonValueKind.Null ? meta.Clone() : null,
+                });
+            }
         }
 
         return new CfKvListResult
         {
             Keys = keys,
-            ListComplete = dto.ListComplete,
-            Cursor = dto.Cursor,
+            ListComplete = root.TryGetProperty("list_complete", out var lc) && lc.ValueKind == JsonValueKind.True,
+            Cursor = root.TryGetProperty("cursor", out var cur) && cur.ValueKind == JsonValueKind.String ? cur.GetString() : null,
         };
     }
 }

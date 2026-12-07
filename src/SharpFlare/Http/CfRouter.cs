@@ -1,3 +1,5 @@
+using SharpFlare.Interop;
+
 namespace SharpFlare;
 
 /// <summary>
@@ -162,7 +164,7 @@ public sealed class CfRouter
             {
                 var paramName = seg.Length > 1 ? seg[1..] : "wildcard";
                 var remainder = i < pathSegments.Length
-                    ? string.Join('/', pathSegments[i..].Select(Uri.UnescapeDataString))
+                    ? string.Join('/', DecodeSegments(pathSegments, i))
                     : string.Empty;
                 parameters[paramName] = remainder;
                 return true;
@@ -172,11 +174,11 @@ public sealed class CfRouter
 
             if (seg.StartsWith(':') && seg.Length > 1)
             {
-                parameters[seg[1..]] = Uri.UnescapeDataString(pathSegments[i]);
+                parameters[seg[1..]] = DecodeSegment(pathSegments[i]);
             }
             else if (seg.StartsWith('{') && seg.EndsWith('}') && seg.Length > 2)
             {
-                parameters[seg[1..^1]] = Uri.UnescapeDataString(pathSegments[i]);
+                parameters[seg[1..^1]] = DecodeSegment(pathSegments[i]);
             }
             else if (!string.Equals(seg, pathSegments[i], StringComparison.Ordinal))
             {
@@ -185,5 +187,19 @@ public sealed class CfRouter
         }
 
         return patternSegments.Length == pathSegments.Length;
+    }
+
+    private static string DecodeSegment(string segment)
+        => segment.Contains('%') ? CfInterop.DecodeUriComponent(segment) : segment;
+
+    private static string[] DecodeSegments(string[] segments, int startIndex)
+    {
+        var count = segments.Length - startIndex;
+        var decoded = new string[count];
+        for (var j = 0; j < count; j++)
+        {
+            decoded[j] = DecodeSegment(segments[startIndex + j]);
+        }
+        return decoded;
     }
 }

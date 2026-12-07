@@ -49,6 +49,18 @@ internal static partial class CfInterop
     [JSImport("reqGetUrl", HostModule)]
     internal static partial string ReqGetUrl(JSObject request);
 
+    [JSImport("reqGetPathname", HostModule)]
+    internal static partial string ReqGetPathname(JSObject request);
+
+    [JSImport("reqGetQueryParam", HostModule)]
+    internal static partial string? ReqGetQueryParam(JSObject request, string name);
+
+    [JSImport("reqGetQueryJson", HostModule)]
+    internal static partial string ReqGetQueryJson(JSObject request);
+
+    [JSImport("decodeUriComponent", HostModule)]
+    internal static partial string DecodeUriComponent(string value);
+
     [JSImport("reqGetHeaders", HostModule)]
     internal static partial JSObject ReqGetHeaders(JSObject request);
 

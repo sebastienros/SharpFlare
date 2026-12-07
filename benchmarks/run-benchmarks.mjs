@@ -59,6 +59,11 @@ function measureBundleSize(workerDir) {
       if (entry.isDirectory()) {
         walk(full);
       } else {
+        // Wrangler --outdir writes unuploaded source maps (*.map) and README.md; skip them
+        // so bundle size matches Wrangler's actual uploaded Worker payload.
+        if (entry.name.endsWith(".map") || entry.name === "README.md") {
+          continue;
+        }
         const bytes = fs.readFileSync(full);
         const gz = zlib.gzipSync(bytes, { level: 9 });
         totalRaw += bytes.length;

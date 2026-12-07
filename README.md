@@ -14,7 +14,7 @@ SharpFlare compiles your C# Workers ahead-of-time into tiny, standalone WebAssem
 
 ## Why SharpFlare?
 
-- **Tiny AOT Wasm binaries** (~400 KB–2.1 MB uncompressed, ~140–450 KB gzipped — well under Cloudflare's 3 MB Free tier limit).
+- **Tiny AOT Wasm binaries** (~140 KB–1.2 MB uncompressed, ~55–290 KB gzipped — over 10× under Cloudflare's 3 MB Free tier limit).
 - **Zero-boilerplate MSBuild SDK (`SharpFlare.Sdk`)**: just `<Project Sdk="SharpFlare.Sdk">`.
 - **Compile-time Roslyn Source Generator (`SharpFlare.SourceGenerator`)**: decorate classes with `[Worker]` and `[DurableObject]`; SharpFlare generates WebAssembly exports and the Wrangler `shim.mjs` (including ES6 Durable Object class exports!) automatically.
 - **Full Cloudflare platform bindings** via `CfEnv` — Vars, Secrets, KV, R2, D1, Queues, Durable Objects (+ Alarms & Hibernatable WebSockets), Service Bindings, Workers AI, Vectorize, Hyperdrive, Cache API, Outbound Fetch, Cron Triggers, Tail Workers, WebSockets, and a raw `JSObject` escape hatch.
@@ -158,16 +158,16 @@ Measured inside Cloudflare's `workerd` runtime via Wrangler on `darwin-arm64` �
 
 | Metric | TypeScript (V8 JS) | Rust (Wasm) | SharpFlare (C# Wasm) |
 | :--- | ---: | ---: | ---: |
-| **Total bundle (gzip)** *(3 MB Free / 10 MB Paid)* | 2.9 KB | 161.7 KB | **616.4 KB** (434.8 KB Wasm) |
-| **Cold 1st request (p50)** | 17.6 ms | 17.3 ms | **28.7 ms** |
-| **Plaintext** (RPS / handler CPU) | 1,508 req/s · 0.008 ms | 1,645 req/s · 0.008 ms | **1,468 req/s · 0.015 ms** |
-| **JSON POST** (RPS / handler CPU) | 1,529 req/s · 0.610 ms | 1,799 req/s · 0.873 ms | **1,409 req/s · 0.620 ms** |
-| **CPU Sieve 100k** (RPS / handler CPU) | 339 req/s · 2.210 ms | 1,321 req/s · 0.150 ms | **1,193 req/s · 0.173 ms** (**3.5× TS**) |
-| **KV Read** (RPS / handler CPU) | 1,131 req/s · 2.940 ms | 1,232 req/s · 2.820 ms | **1,064 req/s · 2.952 ms** |
+| **Total bundle (gzip)** *(3 MB Free / 10 MB Paid)* | 1.0 KB | 151.2 KB | **292.4 KB** (249.8 KB Wasm) |
+| **Cold 1st request (p50)** | 13.5 ms | 20.9 ms | **28.1 ms** |
+| **Plaintext** (RPS / handler CPU) | 1,483 req/s · 0.005 ms | 1,575 req/s · 0.012 ms | **1,607 req/s · 0.008 ms** |
+| **JSON POST** (RPS / handler CPU) | 1,398 req/s · 0.668 ms | 1,387 req/s · 1.117 ms | **1,468 req/s · 0.653 ms** |
+| **CPU Sieve 100k** (RPS / handler CPU) | 327 req/s · 2.273 ms | 1,103 req/s · 0.133 ms | **1,350 req/s · 0.163 ms** (**4.1× TS**) |
+| **KV Read** (RPS / handler CPU) | 1,071 req/s · 3.182 ms | 1,012 req/s · 3.508 ms | **993 req/s · 3.114 ms** |
 
-- **3.5× higher throughput & 12.8× lower CPU time** than TypeScript on CPU-bound compute (~90% of Rust).
-- **Source-generated `System.Text.Json`** matches TypeScript handler CPU (`0.620 ms` vs `0.610 ms`).
-- **616.4 KB gzipped** total upload — nearly **5× below** Cloudflare's 3 MB Free-tier limit.
+- **4.1× higher throughput & 13.9× lower CPU time** than TypeScript on CPU-bound compute (on par with Rust).
+- **Source-generated `System.Text.Json`** matches TypeScript handler CPU (`0.653 ms` vs `0.668 ms`).
+- **292.4 KB gzipped** total upload — over **10× below** Cloudflare's 3 MB Free-tier limit (and Workers without `System.Text.Json` compile down to **~141 KB raw Wasm**).
 
 Reproduce locally:
 ```bash

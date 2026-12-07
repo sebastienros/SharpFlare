@@ -138,7 +138,7 @@ public sealed class CfDurableObjectStorage
     public async Task<string?> GetStringAsync(string key)
     {
         var json = await GetRawJsonAsync(key);
-        return json is null ? null : JsonSerializer.Deserialize(json, SharpFlareJsonContext.Default.String);
+        return json is null ? null : SharpFlareJson.ReadStringValue(json);
     }
 
     public async Task<T?> GetAsync<T>(string key, JsonTypeInfo<T> jsonTypeInfo)
@@ -150,7 +150,7 @@ public sealed class CfDurableObjectStorage
     public Task PutRawJsonAsync(string key, string rawJson) => CfInterop.DoStoragePutJsonAsync(Handle, key, rawJson);
 
     public Task PutStringAsync(string key, string value)
-        => PutRawJsonAsync(key, JsonSerializer.Serialize(value, SharpFlareJsonContext.Default.String));
+        => PutRawJsonAsync(key, SharpFlareJson.WriteString(value));
 
     public Task PutAsync<T>(string key, T value, JsonTypeInfo<T> jsonTypeInfo)
         => PutRawJsonAsync(key, JsonSerializer.Serialize(value, jsonTypeInfo));
@@ -162,8 +162,16 @@ public sealed class CfDurableObjectStorage
     public async Task<IReadOnlyDictionary<string, JsonElement>> ListAsync(string? prefix = null, int? limit = null, bool reverse = false)
     {
         var json = await CfInterop.DoStorageListJsonAsync(Handle, prefix, limit, reverse);
-        return JsonSerializer.Deserialize(json, SharpFlareJsonContext.Default.DictionaryStringJsonElement)
-            ?? new Dictionary<string, JsonElement>();
+        var dict = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        using var doc = JsonDocument.Parse(json);
+        if (doc.RootElement.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var prop in doc.RootElement.EnumerateObject())
+            {
+                dict[prop.Name] = prop.Value.Clone();
+            }
+        }
+        return dict;
     }
 
     public async Task<DateTimeOffset?> GetAlarmAsync()

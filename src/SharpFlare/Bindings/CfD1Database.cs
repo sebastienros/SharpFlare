@@ -18,15 +18,15 @@ public sealed class CfD1Meta
     public bool ChangedDb { get; init; }
     public long Changes { get; init; }
 
-    internal static CfD1Meta FromDto(D1MetaDto? dto) => dto is null ? new CfD1Meta() : new CfD1Meta
+    internal static CfD1Meta FromJsonElement(JsonElement el) => el.ValueKind != JsonValueKind.Object ? new CfD1Meta() : new CfD1Meta
     {
-        Duration = dto.Duration,
-        SizeAfter = dto.SizeAfter,
-        RowsRead = dto.RowsRead,
-        RowsWritten = dto.RowsWritten,
-        LastRowId = dto.LastRowId,
-        ChangedDb = dto.ChangedDb,
-        Changes = dto.Changes,
+        Duration = el.TryGetProperty("duration", out var d) && d.ValueKind == JsonValueKind.Number ? d.GetDouble() : 0,
+        SizeAfter = el.TryGetProperty("size_after", out var sa) && sa.ValueKind == JsonValueKind.Number && sa.TryGetInt64(out var saV) ? saV : 0,
+        RowsRead = el.TryGetProperty("rows_read", out var rr) && rr.ValueKind == JsonValueKind.Number && rr.TryGetInt64(out var rrV) ? rrV : 0,
+        RowsWritten = el.TryGetProperty("rows_written", out var rw) && rw.ValueKind == JsonValueKind.Number && rw.TryGetInt64(out var rwV) ? rwV : 0,
+        LastRowId = el.TryGetProperty("last_row_id", out var lr) && lr.ValueKind == JsonValueKind.Number && lr.TryGetInt64(out var lrV) ? lrV : 0,
+        ChangedDb = el.TryGetProperty("changed_db", out var cd) && cd.ValueKind == JsonValueKind.True,
+        Changes = el.TryGetProperty("changes", out var ch) && ch.ValueKind == JsonValueKind.Number && ch.TryGetInt64(out var chV) ? chV : 0,
     };
 }
 
@@ -48,13 +48,31 @@ public sealed class CfD1Result
         return list;
     }
 
-    internal static CfD1Result FromDto(D1ResultDto dto) => new()
+    internal static CfD1Result FromJsonElement(JsonElement el)
     {
-        Success = dto.Success,
-        Error = dto.Error,
-        Meta = CfD1Meta.FromDto(dto.Meta),
-        Results = dto.Results ?? [],
-    };
+        var results = new List<JsonElement>();
+        if (el.TryGetProperty("results", out var resEl) && resEl.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var row in resEl.EnumerateArray())
+            {
+                results.Add(row.Clone());
+            }
+        }
+
+        return new CfD1Result
+        {
+            Success = el.TryGetProperty("success", out var s) && s.ValueKind == JsonValueKind.True,
+            Error = el.TryGetProperty("error", out var e) && e.ValueKind == JsonValueKind.String ? e.GetString() : null,
+            Meta = el.TryGetProperty("meta", out var m) ? CfD1Meta.FromJsonElement(m) : new CfD1Meta(),
+            Results = results,
+        };
+    }
+
+    internal static CfD1Result FromJson(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        return FromJsonElement(doc.RootElement);
+    }
 }
 
 public sealed class CfD1ExecResult
@@ -133,9 +151,7 @@ public sealed class CfD1PreparedStatement
     public async Task<CfD1Result> AllAsync()
     {
         var json = await CfInterop.D1AllJsonAsync(Handle);
-        var dto = JsonSerializer.Deserialize(json, SharpFlareJsonContext.Default.D1ResultDto)
-            ?? throw new SharpFlareException("Failed to deserialize D1 query result.");
-        return CfD1Result.FromDto(dto);
+        return CfD1Result.FromJson(json);
     }
 
     public async Task<JsonElement?> FirstAsync(string? columnName = null)
@@ -155,9 +171,7 @@ public sealed class CfD1PreparedStatement
     public async Task<CfD1Result> RunAsync()
     {
         var json = await CfInterop.D1RunJsonAsync(Handle);
-        var dto = JsonSerializer.Deserialize(json, SharpFlareJsonContext.Default.D1ResultDto)
-            ?? throw new SharpFlareException("Failed to deserialize D1 run result.");
-        return CfD1Result.FromDto(dto);
+        return CfD1Result.FromJson(json);
     }
 
     public Task<string> RawJsonAsync(bool includeColumnNames = false)
@@ -182,11 +196,24 @@ public sealed class CfD1Database
     public async Task<CfD1ExecResult> ExecAsync(string sql)
     {
         var json = await CfInterop.D1ExecJsonAsync(Handle, sql);
-        var dto = JsonSerializer.Deserialize(json, SharpFlareJsonContext.Default.D1ExecResultDto);
+        var bytes = Encoding.UTF8.GetBytes(json);
+        var reader = new Utf8JsonReader(bytes);
+        var count = 0;
+        var duration = 0.0;
+        if (reader.Read() && reader.TokenType == JsonTokenType.StartObject)
+        {
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+            {
+                if (reader.TokenType != JsonTokenType.PropertyName) continue;
+                if (reader.ValueTextEquals("count"u8)) { reader.Read(); count = SharpFlareJson.GetNullableInt32(ref reader) ?? 0; }
+                else if (reader.ValueTextEquals("duration"u8)) { reader.Read(); duration = SharpFlareJson.GetNullableDouble(ref reader) ?? 0; }
+                else { reader.Read(); reader.Skip(); }
+            }
+        }
         return new CfD1ExecResult
         {
-            Count = dto?.Count ?? 0,
-            Duration = dto?.Duration ?? 0,
+            Count = count,
+            Duration = duration,
         };
     }
 
@@ -198,11 +225,14 @@ public sealed class CfD1Database
             handles[i] = statements[i].Handle;
         }
         var json = await CfInterop.D1BatchJsonAsync(Handle, handles);
-        var dtos = JsonSerializer.Deserialize(json, SharpFlareJsonContext.Default.ListD1ResultDto) ?? [];
-        var list = new List<CfD1Result>(dtos.Count);
-        foreach (var dto in dtos)
+        using var doc = JsonDocument.Parse(json);
+        var list = new List<CfD1Result>();
+        if (doc.RootElement.ValueKind == JsonValueKind.Array)
         {
-            list.Add(CfD1Result.FromDto(dto));
+            foreach (var item in doc.RootElement.EnumerateArray())
+            {
+                list.Add(CfD1Result.FromJsonElement(item));
+            }
         }
         return list;
     }

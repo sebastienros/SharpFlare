@@ -46,16 +46,7 @@ public sealed class CfHeaders : IEnumerable<KeyValuePair<string, string>>
     public IReadOnlyList<KeyValuePair<string, string>> GetAll()
     {
         var json = CfInterop.HeadersEntriesJson(Handle);
-        var pairs = JsonSerializer.Deserialize(json, SharpFlareJsonContext.Default.StringArrayArray) ?? [];
-        var list = new List<KeyValuePair<string, string>>(pairs.Length);
-        foreach (var pair in pairs)
-        {
-            if (pair.Length >= 2)
-            {
-                list.Add(new KeyValuePair<string, string>(pair[0], pair[1]));
-            }
-        }
-        return list;
+        return SharpFlareJson.ReadStringPairs(json);
     }
 
     public IEnumerator<KeyValuePair<string, string>> GetEnumerator() => GetAll().GetEnumerator();

@@ -25,10 +25,10 @@ return CfResponse.Json(payload, AppJsonContext.Default.MyPayload);
 
 Cloudflare Workers limits total compressed (gzip) upload size to **3 MB** (Free plan) or **10 MB** (Paid plan).
 
-- Always build with `-c Release` so `wasm-opt -Oz` runs.
-- A minimal SharpFlare Worker without `System.Text.Json` compiles to ~400 KB uncompressed (~140 KB gzipped).
-- A full HTTP Router + `System.Text.Json` Worker compiles to ~2.1 MB uncompressed (~435 KB wasm gzipped / ~616 KB total upload gzipped).
-- Pulling in large BCL subsystems or dozens of JSON DTOs increases binary size.
+- Always build with `-c Release` so `wasm-opt -Oz` runs, and keep `"minify": true` in `wrangler.jsonc`.
+- A minimal SharpFlare Worker without `System.Text.Json` (such as `FrontendWorker` with HTTP routing, Service Bindings, and WebSockets) compiles to ~141 KB uncompressed Wasm.
+- A full HTTP Router + source-generated `System.Text.Json` Worker compiles to ~880 KB uncompressed Wasm (~250 KB wasm gzipped / ~292 KB total upload gzipped).
+- Pulling in large BCL subsystems or many `JsonSerializerContext` DTOs increases binary size (consider `Utf8JsonReader`/`Utf8JsonWriter` when optimizing for minimal Wasm size).
 
 ## 3. Single-threaded Wasm isolate
 

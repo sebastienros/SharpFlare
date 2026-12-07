@@ -26,7 +26,7 @@ body_class: home
 {% raw %}<pre class="terminal__body"><code><span class="t-prompt">$</span> dotnet build -c Release
   Compiling MyWorker.dll for wasm32...
   Optimizing module with wasm-opt -Oz...
-  <span class="t-ok">✓</span> SharpFlare: Emitted build/worker/ (434 KB gzipped)
+  <span class="t-ok">✓</span> SharpFlare: Emitted build/worker/ (292 KB gzipped)
 <span class="t-prompt">$</span> npx wrangler dev
   <span class="t-ok">✓</span> Ready on http://127.0.0.1:8787
 <span class="t-prompt">$</span> curl http://127.0.0.1:8787/hello/Edge
@@ -85,18 +85,18 @@ public sealed class Worker : WorkerEntrypoint
   <section class="bench" aria-labelledby="bench-title">
     <header class="section-head">
       <p class="section-head__kicker">Measured inside Cloudflare workerd</p>
-      <h2 id="bench-title">Near-Rust CPU speed. 3.5× faster than TypeScript.</h2>
+      <h2 id="bench-title">Rust-class CPU speed. 4.1× faster than TypeScript.</h2>
     </header>
-    <div class="bench-chart" role="img" aria-label="CPU Sieve 100k throughput in requests per second, higher is better: Rust 1321, SharpFlare 1193, TypeScript 339">
+    <div class="bench-chart" role="img" aria-label="CPU Sieve 100k throughput in requests per second, higher is better: SharpFlare 1350, Rust 1103, TypeScript 327">
       <p class="bench-title">CPU Sieve 100k — throughput in req/s (higher is better)</p>
-      <div class="bench-row" data-generator="rust"><span class="bench-label">Rust</span><span class="bench-bar" style="--value: 1"></span><span class="bench-value">1,321/s</span></div>
-      <div class="bench-row" data-generator="sharpflare"><span class="bench-label">SharpFlare</span><span class="bench-bar" style="--value: 0.903"></span><span class="bench-value">1,193/s</span></div>
-      <div class="bench-row" data-generator="typescript"><span class="bench-label">TypeScript</span><span class="bench-bar" style="--value: 0.257"></span><span class="bench-value">339/s</span></div>
+      <div class="bench-row" data-generator="sharpflare"><span class="bench-label">SharpFlare</span><span class="bench-bar" style="--value: 1"></span><span class="bench-value">1,350/s</span></div>
+      <div class="bench-row" data-generator="rust"><span class="bench-label">Rust</span><span class="bench-bar" style="--value: 0.817"></span><span class="bench-value">1,103/s</span></div>
+      <div class="bench-row" data-generator="typescript"><span class="bench-label">TypeScript</span><span class="bench-bar" style="--value: 0.242"></span><span class="bench-value">327/s</span></div>
       <p class="bench-title">CPU Sieve 100k — handler CPU time in ms (lower is better; CF bills on CPU time)</p>
-      <div class="bench-row" data-generator="rust"><span class="bench-label">Rust</span><span class="bench-bar" style="--value: 0.068"></span><span class="bench-value">0.150 ms</span></div>
-      <div class="bench-row" data-generator="sharpflare"><span class="bench-label">SharpFlare</span><span class="bench-bar" style="--value: 0.078"></span><span class="bench-value">0.173 ms</span></div>
-      <div class="bench-row" data-generator="typescript"><span class="bench-label">TypeScript</span><span class="bench-bar" style="--value: 1"></span><span class="bench-value">2.210 ms</span></div>
-      <p class="bench-note">Measured in local Cloudflare workerd (wrangler 4.169.1, darwin-arm64) across identical TypeScript, Rust, and SharpFlare (C#) workers. Total gzipped upload: 616.4 KB (nearly 5× under the 3 MB Free-tier limit).</p>
+      <div class="bench-row" data-generator="rust"><span class="bench-label">Rust</span><span class="bench-bar" style="--value: 0.059"></span><span class="bench-value">0.133 ms</span></div>
+      <div class="bench-row" data-generator="sharpflare"><span class="bench-label">SharpFlare</span><span class="bench-bar" style="--value: 0.072"></span><span class="bench-value">0.163 ms</span></div>
+      <div class="bench-row" data-generator="typescript"><span class="bench-label">TypeScript</span><span class="bench-bar" style="--value: 1"></span><span class="bench-value">2.273 ms</span></div>
+      <p class="bench-note">Measured in local Cloudflare workerd (wrangler 4.169.1, darwin-arm64) across identical TypeScript, Rust, and SharpFlare (C#) workers. Total gzipped upload: 292.4 KB (over 10× under the 3 MB Free-tier limit).</p>
     </div>
     <p><a class="button button--ghost" href="{{ meta.base }}benchmarks/">Read full benchmark results &amp; methodology</a></p>
   </section>

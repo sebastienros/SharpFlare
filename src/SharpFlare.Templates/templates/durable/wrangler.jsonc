@@ -2,6 +2,7 @@
   "name": "sharpflare-durable-worker",
   "main": "build/worker/shim.mjs",
   "compatibility_date": "2026-01-01",
+  "minify": true,
   "build": {
     "command": "dotnet build -c Release"
   },

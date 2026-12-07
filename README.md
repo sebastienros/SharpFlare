@@ -187,13 +187,16 @@ Full guides, Cloudflare API references, Worker recipes, benchmarks, limitations,
 - [Developing Locally](https://sebastienros.github.io/SharpFlare/guide/developing/) & [Deploying to Cloudflare](https://sebastienros.github.io/SharpFlare/guide/deploying/)
 - [Worker Types (HTTP, Cron, Durable Objects, Queues, Service Bindings, WebSockets, Tail)](https://sebastienros.github.io/SharpFlare/workers/)
 - [Cloudflare APIs & Bindings (Env, Secrets, KV, R2, D1, Fetch, Cache, AI, Vectorize, Hyperdrive)](https://sebastienros.github.io/SharpFlare/bindings/)
+- [API Reference](https://sebastienros.github.io/SharpFlare/api/)
 - [Benchmarks](https://sebastienros.github.io/SharpFlare/benchmarks/)
 - [Limitations](https://sebastienros.github.io/SharpFlare/guide/limitations/)
 - [Licensing (MIT + NetWasm Community License 1.0)](https://sebastienros.github.io/SharpFlare/guide/licensing/)
 
-Build or preview the Douze documentation site locally:
+Build or preview the Douze documentation site (including the generated API reference) locally:
 
 ```bash
+dotnet build src/SharpFlare/SharpFlare.csproj -c Release
+mkdir -p docs/_api && cp src/SharpFlare/bin/Release/net10.0-netwasm/SharpFlare.{dll,xml} docs/_api/
 douze serve -s docs     # http://localhost:8080/SharpFlare/
 douze -s docs --plain   # builds docs/_site/SharpFlare
 ```

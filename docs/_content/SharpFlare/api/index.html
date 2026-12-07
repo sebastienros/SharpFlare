@@ -1,0 +1,38 @@
+---
+layout: api.html
+title: API Reference
+description: Complete .NET API reference for SharpFlare, generated from the SharpFlare assembly and XML documentation comments.
+---
+<h1 class="doc__title">API Reference</h1>
+<p class="doc__lede">Public C# / .NET API surface for SharpFlare, generated directly from the compiled assembly and XML documentation comments.</p>
+<div class="prose">
+{%- if api.assemblies.size > 0 %}
+<h2>Assemblies</h2>
+<table>
+  <thead><tr><th>Assembly</th><th>Version</th><th>Namespaces</th><th>Types</th></tr></thead>
+  <tbody>
+  {%- for assembly in api.assemblies %}
+    <tr>
+      <td><code>{{ assembly.name }}.dll</code></td>
+      <td><code>{{ assembly.informationalVersion | default: assembly.version }}</code></td>
+      <td>{{ assembly.namespaces.size }}</td>
+      <td>{{ api.types.size }}</td>
+    </tr>
+  {%- endfor %}
+  </tbody>
+</table>
+{%- endif %}
+
+<h2>Namespaces</h2>
+<table>
+  <thead><tr><th>Namespace</th><th>Summary</th></tr></thead>
+  <tbody>
+  {%- for ns in api.namespaces %}
+    <tr>
+      <td><a href="{{ ns.url }}"><code>{{ ns.name }}</code></a></td>
+      <td>{% if ns.summary %}{{ ns.summary | raw }}{% endif %}</td>
+    </tr>
+  {%- endfor %}
+  </tbody>
+</table>
+</div>

@@ -24,9 +24,14 @@ steps:
     with:
       scope: folder
       root: _content
+  api:
+    inputs: "_api/*.{dll,xml}"
+    uses: dotnet-api
+    with:
+      url: /SharpFlare/api/
   pages:
     inputs: ["_content/**", "!_content/**/*.{yml,yaml,json}"]
-    needs: [site-data, folder-data]
+    needs: [site-data, folder-data, api]
     uses: frontmatter
     with:
       require: [title]
@@ -38,8 +43,11 @@ steps:
   collections:
     needs: permalink
     uses: collect
-  render:
+  paginate:
     needs: [permalink, collections]
+    uses: paginate
+  render:
+    needs: [paginate, collections]
     uses: liquid
   markdown:
     needs: render

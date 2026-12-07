@@ -45,3 +45,10 @@
     - label: Performance
       items:
         - /SharpFlare/benchmarks/
+
+- label: API
+  href: /SharpFlare/api/
+  items:
+    - label: Reference
+      items:
+        - /SharpFlare/api/

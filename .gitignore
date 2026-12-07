@@ -21,6 +21,7 @@ target/
 .bench-bundle/
 
 # Douze docs build output
+docs/_api/
 docs/_site/
 docs/.douze/
 

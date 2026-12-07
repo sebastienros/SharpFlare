@@ -8,6 +8,7 @@ on:
     branches: [ main ]
     paths:
     - 'docs/**'
+    - 'src/SharpFlare/**'
     - 'benchmarks/results.json'
     - '.github/workflows/docs.yml'
 
@@ -41,6 +42,13 @@ jobs:
 
     - name: Install Douze
       run: dotnet tool install -g douze --prerelease --add-source https://f.feedz.io/sebastienros/douze/nuget/index.json
+
+    - name: Build SharpFlare assembly and XML docs for API reference
+      run: |
+        dotnet build src/SharpFlare/SharpFlare.csproj -c Release
+        mkdir -p docs/_api
+        cp src/SharpFlare/bin/Release/net10.0-netwasm/SharpFlare.dll docs/_api/
+        cp src/SharpFlare/bin/Release/net10.0-netwasm/SharpFlare.xml docs/_api/
 
     - name: Build documentation site
       run: douze -s docs --no-cache --plain

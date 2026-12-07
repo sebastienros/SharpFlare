@@ -5,14 +5,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% if url == "/SharpFlare/index.html" %}SharpFlare — {{ meta.tagline }}{% else %}{{ title }} | SharpFlare{% endif %}</title>
+  {%- assign page_title = type.title | default: ns.title | default: title -%}
+  <title>{% if url == "/SharpFlare/index.html" %}SharpFlare — {{ meta.tagline }}{% else %}{{ page_title }} | SharpFlare{% endif %}</title>
   {%- if description %}
   <meta name="description" content="{{ description | strip_html }}">
   {%- endif %}
   <meta name="theme-color" content="#f0521a">
   <link rel="icon" href="{{ base }}assets/favicon.svg" type="image/svg+xml">
   <link rel="canonical" href="{{ url | replace: 'index.html', '' | absolute_url }}">
-  <meta property="og:title" content="{{ title }}">
+  <meta property="og:title" content="{{ page_title }}">
   <meta property="og:site_name" content="SharpFlare">
   {%- if description %}
   <meta property="og:description" content="{{ description | strip_html }}">
@@ -44,7 +45,10 @@
       </a>
       <nav class="top-nav" aria-label="Sections">
         {%- for section in nav %}
-        <a href="{{ section.href }}"{% if section.open or section.active %} aria-current="true"{% endif %}>{{ section.label }}</a>
+        {%- assign is_current = false -%}
+        {%- if section.open or section.active -%}{%- assign is_current = true -%}{%- endif -%}
+        {%- if section.href == "/SharpFlare/api/" and url contains "/SharpFlare/api/" -%}{%- assign is_current = true -%}{%- endif -%}
+        <a href="{{ section.href }}"{% if is_current %} aria-current="true"{% endif %}>{{ section.label }}</a>
         {%- endfor %}
       </nav>
       <div class="header-tools">

@@ -740,6 +740,20 @@ kbd {
   .dial { right: -40px; top: -56px; width: 150px; height: 150px; }
 }
 
+/* API reference */
+
+.api-meta { margin: -8px 0 22px; font-size: 14px; color: var(--muted); }
+.api-meta a { color: var(--accent-ink); text-decoration: none; }
+.api-meta a:hover { text-decoration: underline; }
+.api-hierarchy { font-size: 14.5px; color: var(--ink-2); }
+.api-member { margin: 22px 0; padding-top: 18px; border-top: 1px solid var(--line); }
+.api-member > h3 { margin-top: 0 !important; }
+.api-member > h4 { margin: 14px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.api-type { font-family: var(--font-mono); font-size: 13px; font-weight: 400; color: var(--muted); }
+.api-obsolete { padding: 8px 12px; border-left: 3px solid var(--caution); background: color-mix(in srgb, var(--caution) 8%, var(--surface)); border-radius: 6px; }
+.sidebar__group > summary a { color: inherit; text-decoration: none; }
+.sidebar__group > summary a:hover { color: var(--accent-ink); }
+
 /* Text for screen readers only, such as the label of the headings step's anchors. */
 .sr-only {
   position: absolute;

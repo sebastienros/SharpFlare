@@ -15,8 +15,13 @@ on:
   pull_request:
     branches: [ main ]
 
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   build:
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -46,7 +51,6 @@ jobs:
         dotnet-version: |
           10.0.x
         global-json-file: global.json
-        check-latest: false
 
     - uses: actions/setup-node@v5
       with:
@@ -97,6 +101,9 @@ jobs:
       shell: bash
       run: |
         set -euo pipefail
+        mkdir -p docs/_api
+        cp src/SharpFlare/bin/Release/net10.0-netwasm/SharpFlare.dll docs/_api/
+        cp src/SharpFlare/bin/Release/net10.0-netwasm/SharpFlare.xml docs/_api/
         dotnet tool install -g douze --prerelease --add-source https://f.feedz.io/sebastienros/douze/nuget/index.json
         douze -s docs --no-cache --plain
 

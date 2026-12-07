@@ -2,6 +2,8 @@
 
 # SharpFlare
 
+[![NuGet](https://img.shields.io/nuget/v/SharpFlare.svg)](https://www.nuget.org/packages/SharpFlare)
+[![Feedz preview version](https://img.shields.io/endpoint?url=https%3A%2F%2Ff.feedz.io%2Fsebastienros%2Fsharpflare%2Fshield%2FSharpFlare%2Flatest)](https://feedz.io/org/sebastienros/repository/sharpflare/packages/SharpFlare)
 [![MIT License](https://img.shields.io/github/license/sebastienros/SharpFlare)](LICENSE)
 [![Build](https://github.com/sebastienros/SharpFlare/actions/workflows/build.yml/badge.svg)](https://github.com/sebastienros/SharpFlare/actions/workflows/build.yml)
 [![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-f0521a)](https://sebastienros.github.io/SharpFlare/)

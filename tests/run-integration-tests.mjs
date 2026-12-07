@@ -27,9 +27,18 @@ async function startWrangler(args, cwd, port) {
 
   const proc = spawn("npx", fullArgs, {
     cwd,
+    detached: true,
     stdio: ["ignore", "pipe", "pipe"],
     env: { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false" },
   });
+
+  function killTree(signal) {
+    try {
+      process.kill(-proc.pid, signal);
+    } catch {
+      try { proc.kill(signal); } catch {}
+    }
+  }
 
   let logs = "";
   proc.stdout.on("data", (d) => { logs += d.toString(); });
@@ -48,19 +57,29 @@ async function startWrangler(args, cwd, port) {
         getLogs: () => logs,
         async stop() {
           if (proc.exitCode === null) {
-            proc.kill("SIGTERM");
+            killTree("SIGTERM");
             await Promise.race([
               new Promise((resolve) => proc.once("exit", resolve)),
-              sleep(3000),
+              sleep(2500),
             ]);
-            if (proc.exitCode === null) proc.kill("SIGKILL");
+            if (proc.exitCode === null) {
+              killTree("SIGKILL");
+              await Promise.race([
+                new Promise((resolve) => proc.once("exit", resolve)),
+                sleep(1000),
+              ]);
+            }
           }
+          proc.stdout?.destroy();
+          proc.stderr?.destroy();
         },
       };
     }
     await sleep(200);
   }
-  proc.kill("SIGKILL");
+  killTree("SIGKILL");
+  proc.stdout?.destroy();
+  proc.stderr?.destroy();
   throw new Error(`Timed out waiting for Wrangler on port ${port}:\n${logs}`);
 }
 
@@ -331,6 +350,11 @@ async function main() {
   console.log("\n🎉 ALL SHARPFLARE WORKERD INTEGRATION TESTS PASSED!");
 }
 
-main().catch((err) => {
-  process.exitCode = 1;
-});
+main()
+  .then(() => {
+    process.exit(0);
+  })
+  .catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });

@@ -148,10 +148,19 @@ async function startWrangler(workerDir, port) {
     ],
     {
       cwd: workerDir,
+      detached: true,
       stdio: ["ignore", "pipe", "pipe"],
       env: { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false" },
     }
   );
+
+  function killTree(signal) {
+    try {
+      process.kill(-proc.pid, signal);
+    } catch {
+      try { proc.kill(signal); } catch {}
+    }
+  }
 
   let logs = "";
   proc.stdout.on("data", (d) => { logs += d.toString(); });
@@ -170,19 +179,29 @@ async function startWrangler(workerDir, port) {
         url: `http://127.0.0.1:${port}`,
         async stop() {
           if (proc.exitCode === null) {
-            proc.kill("SIGTERM");
+            killTree("SIGTERM");
             await Promise.race([
               new Promise((resolve) => proc.once("exit", resolve)),
-              sleep(3000),
+              sleep(2500),
             ]);
-            if (proc.exitCode === null) proc.kill("SIGKILL");
+            if (proc.exitCode === null) {
+              killTree("SIGKILL");
+              await Promise.race([
+                new Promise((resolve) => proc.once("exit", resolve)),
+                sleep(1000),
+              ]);
+            }
           }
+          proc.stdout?.destroy();
+          proc.stderr?.destroy();
         },
       };
     }
     await sleep(150);
   }
-  proc.kill("SIGKILL");
+  killTree("SIGKILL");
+  proc.stdout?.destroy();
+  proc.stderr?.destroy();
   throw new Error(`Timed out waiting for Wrangler in ${workerDir}:\n${logs}`);
 }
 

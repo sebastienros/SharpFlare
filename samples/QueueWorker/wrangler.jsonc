@@ -1,0 +1,29 @@
+{
+  "name": "sharpflare-queue-worker",
+  "main": "build/worker/shim.mjs",
+  "compatibility_date": "2026-01-01",
+  "build": {
+    "command": "dotnet build -c Release"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "PROCESSED_KV",
+      "id": "00000000000000000000000000000002"
+    }
+  ],
+  "queues": {
+    "producers": [
+      {
+        "binding": "JOBS_QUEUE",
+        "queue": "sharpflare-jobs"
+      }
+    ],
+    "consumers": [
+      {
+        "queue": "sharpflare-jobs",
+        "max_batch_size": 10,
+        "max_batch_timeout": 1
+      }
+    ]
+  }
+}

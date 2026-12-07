@@ -1,0 +1,17 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SharpFlare/SharpFlare.csproj" />
+    <Project Path="src/SharpFlare.SourceGenerator/SharpFlare.SourceGenerator.csproj" />
+    <Project Path="src/SharpFlare.Sdk/SharpFlare.Sdk.csproj" />
+    <Project Path="src/SharpFlare.Templates/SharpFlare.Templates.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/HelloWorker/HelloWorker.csproj" />
+    <Project Path="samples/ScheduledWorker/ScheduledWorker.csproj" />
+    <Project Path="samples/StorageWorker/StorageWorker.csproj" />
+    <Project Path="samples/DurableObjectWorker/DurableObjectWorker.csproj" />
+    <Project Path="samples/QueueWorker/QueueWorker.csproj" />
+    <Project Path="samples/ServiceBindingsWorker/BackendWorker/BackendWorker.csproj" />
+    <Project Path="samples/ServiceBindingsWorker/FrontendWorker/FrontendWorker.csproj" />
+  </Folder>
+</Solution>

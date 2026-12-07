@@ -1,0 +1,27 @@
+{
+  "name": "sharpflare-storage-worker",
+  "main": "build/worker/shim.mjs",
+  "compatibility_date": "2026-01-01",
+  "build": {
+    "command": "dotnet build -c Release"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "APP_KV",
+      "id": "00000000000000000000000000000001"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "APP_BUCKET",
+      "bucket_name": "sharpflare-local-bucket"
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "APP_DB",
+      "database_name": "sharpflare-local-db",
+      "database_id": "00000000-0000-0000-0000-000000000001"
+    }
+  ]
+}

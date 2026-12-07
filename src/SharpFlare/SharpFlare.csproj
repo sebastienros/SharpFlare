@@ -1,0 +1,27 @@
+<Project Sdk="NetWasm.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-netwasm</TargetFramework>
+    <OutputType>Library</OutputType>
+    <PackageId>SharpFlare</PackageId>
+    <Description>Idiomatic .NET / C# runtime library for Cloudflare Workers powered by NetWasm, providing full access to Cloudflare bindings (Secrets, Vars, KV, R2, D1, Queues, Durable Objects, Service Bindings, Workers AI, Vectorize, Hyperdrive, Cache, WebSockets, Cron Triggers, and Tail Workers).</Description>
+    <PackageTags>cloudflare;workers;wasm;webassembly;netwasm;dotnet;csharp;serverless;edge</PackageTags>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SharpFlare.SourceGenerator\SharpFlare.SourceGenerator.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\assets\icon.png" Pack="true" PackagePath="" Visible="false" />
+    <None Include="..\..\README.md" Pack="true" PackagePath="" Visible="false" />
+    <None Include="..\SharpFlare.SourceGenerator\bin\$(Configuration)\netstandard2.0\SharpFlare.SourceGenerator.dll"
+          Pack="true"
+          PackagePath="analyzers/dotnet/cs"
+          Visible="false"
+          Condition="Exists('..\SharpFlare.SourceGenerator\bin\$(Configuration)\netstandard2.0\SharpFlare.SourceGenerator.dll')" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <AssemblyName>SharpFlare.Sdk.Tasks</AssemblyName>
+    <PackageId>SharpFlare.Sdk</PackageId>
+    <PackageType>MSBuildSdk</PackageType>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <DevelopmentDependency>true</DevelopmentDependency>
+    <NoWarn>$(NoWarn);NU5100;NU5128</NoWarn>
+    <Description>Custom MSBuild SDK for building Cloudflare Workers in C# / .NET using NetWasm and Wrangler. Produces a ready-to-deploy build/worker/ bundle on dotnet build and dotnet publish.</Description>
+    <PackageTags>cloudflare;workers;wasm;netwasm;msbuild;sdk;wrangler;dotnet</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Build.Framework" Version="17.13.9" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Build.Utilities.Core" Version="17.13.9" PrivateAssets="all" />
+  </ItemGroup>
+
+  <Target Name="GenerateSharpFlareVersionProps" BeforeTargets="GenerateNuspec;_GetPackageFiles">
+    <PropertyGroup>
+      <_VersionPropsPath>$(IntermediateOutputPath)SharpFlare.Version.props</_VersionPropsPath>
+      <_VersionPropsContent>&lt;Project&gt;
+  &lt;PropertyGroup&gt;
+    &lt;SharpFlareSdkVersion Condition=&quot;'%24(SharpFlareSdkVersion)' == ''&quot;&gt;$(PackageVersion)&lt;/SharpFlareSdkVersion&gt;
+  &lt;/PropertyGroup&gt;
+&lt;/Project&gt;</_VersionPropsContent>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(_VersionPropsPath)" Lines="$(_VersionPropsContent)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <None Include="$(_VersionPropsPath)" Pack="true" PackagePath="Sdk\" Visible="false" />
+    </ItemGroup>
+  </Target>
+
+  <ItemGroup>
+    <None Include="..\..\assets\icon.png" Pack="true" PackagePath="" Visible="false" />
+    <None Include="..\..\README.md" Pack="true" PackagePath="" Visible="false" />
+    <None Include="Sdk\**" Pack="true" PackagePath="Sdk\" />
+    <None Include="runtime\**" Pack="true" PackagePath="runtime\" />
+    <None Include="$(OutputPath)SharpFlare.Sdk.Tasks.dll" Pack="true" PackagePath="tasks\netstandard2.0\" Visible="false" />
+  </ItemGroup>
+</Project>

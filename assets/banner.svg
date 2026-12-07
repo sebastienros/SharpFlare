@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">SharpFlare - Cloudflare Workers in C# / .NET, powered by NetWasm</title>
+  <desc id="desc">The SharpFlare mark next to the SharpFlare wordmark and tagline on a rounded violet-to-orange gradient banner.</desc>
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1200" y2="360" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6D28D9"/>
+      <stop offset=".48" stop-color="#C2410C"/>
+      <stop offset="1" stop-color="#F97316"/>
+    </linearGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="360" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF" stop-opacity=".18"/>
+      <stop offset=".5" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="flare" x1="256" y1="92" x2="388" y2="410" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FEF3C7"/>
+      <stop offset="1" stop-color="#FDE047"/>
+    </linearGradient>
+    <filter id="shadow" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#2E1065" flood-opacity=".35"/>
+    </filter>
+  </defs>
+  <rect width="1200" height="360" rx="40" fill="url(#background)"/>
+  <rect width="1200" height="360" rx="40" fill="url(#gloss)"/>
+  <g transform="translate(46 26) scale(.60)">
+    <path d="M128 386H386C414 386 436 364 436 336C436 310 416 289 390 286C382 232 336 192 280 192C236 192 197 217 179 255C172 253 165 252 158 252C116 252 82 286 82 328C82 360 102 386 128 386Z" fill="#FFFFFF" fill-opacity=".14"/>
+    <g filter="url(#shadow)">
+      <g stroke="#FFFFFF" stroke-width="32" stroke-linecap="round">
+        <path d="M196 132L152 380"/>
+        <path d="M312 132L268 380"/>
+        <path d="M108 214H332"/>
+        <path d="M92 302H314"/>
+      </g>
+      <path d="M388 112L308 242H362L328 384L424 228H368L388 112Z" fill="url(#flare)"/>
+    </g>
+  </g>
+  <text x="386" y="188" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="104" font-weight="700" letter-spacing="-1.5" fill="#FFFFFF">Sharp<tspan fill="#FED7AA">Flare</tspan></text>
+  <text x="390" y="246" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="28" font-weight="400" fill="#FFF7ED">Cloudflare Workers in C# / .NET, powered by NetWasm</text>
+</svg>

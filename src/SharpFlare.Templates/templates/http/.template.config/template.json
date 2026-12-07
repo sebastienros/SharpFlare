@@ -1,0 +1,14 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "SharpFlare Contributors",
+  "classifications": ["Cloud", "Cloudflare", "Web", "Wasm"],
+  "identity": "SharpFlare.Templates.Http",
+  "name": "SharpFlare HTTP Cloudflare Worker",
+  "shortName": "sharpflare-http",
+  "sourceName": "SharpFlareHttpWorker",
+  "preferNameDirectory": true,
+  "tags": {
+    "language": "C#",
+    "type": "project"
+  }
+}

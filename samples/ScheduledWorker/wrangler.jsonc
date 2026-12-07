@@ -1,0 +1,17 @@
+{
+  "name": "sharpflare-scheduled-worker",
+  "main": "build/worker/shim.mjs",
+  "compatibility_date": "2026-01-01",
+  "build": {
+    "command": "dotnet build -c Release"
+  },
+  "triggers": {
+    "crons": ["*/5 * * * *", "0 0 * * *"]
+  },
+  "kv_namespaces": [
+    {
+      "binding": "CRON_LOG",
+      "id": "00000000000000000000000000000000"
+    }
+  ]
+}

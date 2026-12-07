@@ -1,0 +1,47 @@
+- label: Guide
+  href: /SharpFlare/guide/getting-started/
+  items:
+    - label: Introduction
+      items:
+        - /SharpFlare/guide/getting-started/
+        - /SharpFlare/guide/architecture/
+        - /SharpFlare/guide/developing/
+        - /SharpFlare/guide/deploying/
+        - /SharpFlare/guide/limitations/
+        - /SharpFlare/guide/licensing/
+
+- label: Worker Types
+  href: /SharpFlare/workers/
+  items:
+    - label: Triggers and handlers
+      items:
+        - /SharpFlare/workers/
+        - /SharpFlare/workers/http/
+        - /SharpFlare/workers/scheduled/
+        - /SharpFlare/workers/durable-objects/
+        - /SharpFlare/workers/queues/
+        - /SharpFlare/workers/service-bindings/
+        - /SharpFlare/workers/websockets/
+        - /SharpFlare/workers/tail-workers/
+
+- label: Cloudflare APIs
+  href: /SharpFlare/bindings/
+  items:
+    - label: Environment and storage
+      items:
+        - /SharpFlare/bindings/
+        - /SharpFlare/bindings/env-and-secrets/
+        - /SharpFlare/bindings/kv/
+        - /SharpFlare/bindings/r2/
+        - /SharpFlare/bindings/d1/
+    - label: Edge platform
+      items:
+        - /SharpFlare/bindings/fetch-and-cache/
+        - /SharpFlare/bindings/ai-vectorize-hyperdrive/
+
+- label: Benchmarks
+  href: /SharpFlare/benchmarks/
+  items:
+    - label: Performance
+      items:
+        - /SharpFlare/benchmarks/

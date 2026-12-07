@@ -1,0 +1,11 @@
+{
+  "name": "bench-ts-worker",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-01-01",
+  "kv_namespaces": [
+    {
+      "binding": "BENCH_KV",
+      "id": "00000000000000000000000000000010"
+    }
+  ]
+}

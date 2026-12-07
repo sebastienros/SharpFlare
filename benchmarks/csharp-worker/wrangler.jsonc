@@ -1,0 +1,14 @@
+{
+  "name": "bench-csharp-worker",
+  "main": "build/worker/shim.mjs",
+  "compatibility_date": "2026-01-01",
+  "build": {
+    "command": "dotnet build BenchCSharpWorker.csproj -c Release"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "BENCH_KV",
+      "id": "00000000000000000000000000000012"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "name": "bench-rust-worker",
+  "main": "build/index.js",
+  "compatibility_date": "2026-01-01",
+  "build": {
+    "command": "worker-build --release"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "BENCH_KV",
+      "id": "00000000000000000000000000000011"
+    }
+  ]
+}

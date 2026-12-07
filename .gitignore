@@ -1,0 +1,29 @@
+# .NET / MSBuild
+bin/
+obj/
+artifacts/
+*.user
+*.suo
+*.vs/
+.idea/
+.vscode/
+
+# Cloudflare / Wrangler / Node
+build/
+.wrangler/
+node_modules/
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+
+# Rust / Benchmarks
+target/
+.bench-bundle/
+
+# Douze docs build output
+docs/_site/
+docs/.douze/
+
+# OS
+.DS_Store
+Thumbs.db

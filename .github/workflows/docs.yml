@@ -1,0 +1,66 @@
+name: Documentation
+
+# Deploys the documentation site (docs/) to GitHub Pages from main using Douze.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+    - 'docs/**'
+    - 'benchmarks/results.json'
+    - '.github/workflows/docs.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v6
+
+    - uses: actions/setup-dotnet@v5
+      with:
+        dotnet-version: |
+          10.0.x
+        global-json-file: global.json
+
+    - uses: actions/setup-node@v5
+      with:
+        node-version: '22'
+
+    - name: Install Douze
+      run: dotnet tool install -g douze --prerelease --add-source https://f.feedz.io/sebastienros/douze/nuget/index.json
+
+    - name: Build documentation site
+      run: douze -s docs --no-cache --plain
+
+    - uses: actions/upload-pages-artifact@v4
+      with:
+        path: docs/_site/SharpFlare
+
+  deploy:
+    if: github.repository == 'sebastienros/SharpFlare'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+    - uses: actions/configure-pages@v5
+    - id: deployment
+      uses: actions/deploy-pages@v4

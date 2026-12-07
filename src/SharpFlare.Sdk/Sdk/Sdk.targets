@@ -1,0 +1,58 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Condition="'$(SharpFlareDisableImplicitReference)' != 'true'">
+    <PackageReference Include="SharpFlare" Version="$(SharpFlareSdkVersion)" />
+  </ItemGroup>
+
+  <Import Project="Sdk.targets" Sdk="NetWasm.Sdk" />
+
+  <PropertyGroup>
+    <_SharpFlareTasksAssembly Condition="Exists('$(SharpFlareSdkRoot)/tasks/netstandard2.0/SharpFlare.Sdk.Tasks.dll')">$(SharpFlareSdkRoot)/tasks/netstandard2.0/SharpFlare.Sdk.Tasks.dll</_SharpFlareTasksAssembly>
+    <_SharpFlareHostScriptPath>$([System.IO.Path]::Combine('$(SharpFlareSdkRoot)', 'runtime', 'sharpflare-host.mjs'))</_SharpFlareHostScriptPath>
+  </PropertyGroup>
+
+  <UsingTask TaskName="SharpFlare.Sdk.Tasks.GenerateSharpFlareWorkerTask"
+             AssemblyFile="$(_SharpFlareTasksAssembly)"
+             Condition="'$(_SharpFlareTasksAssembly)' != ''" />
+
+  <Target Name="SharpFlareBuildWorker"
+          AfterTargets="Build;Publish"
+          Condition="'$(NetWasmGuestFramework)' == 'true' AND '$(DesignTimeBuild)' != 'true' AND '$(_SharpFlareTasksAssembly)' != ''">
+    <GenerateSharpFlareWorkerTask
+      AssemblyName="$(AssemblyName)"
+      TargetDir="$(TargetDir)"
+      WorkerOutputDir="$(SharpFlareWorkerOutputDir)"
+      NetWasmHostingRoot="$(NetWasmHostingJavaScriptRoot)"
+      SharpFlareHostScriptPath="$(_SharpFlareHostScriptPath)" />
+  </Target>
+
+  <Target Name="GenerateWranglerConfig">
+    <PropertyGroup>
+      <_WranglerConfigPath>$([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', 'wrangler.jsonc'))</_WranglerConfigPath>
+      <_WorkerName>$([System.String]::Copy('$(AssemblyName)').ToLowerInvariant().Replace('.', '-'))</_WorkerName>
+      <_WranglerTemplate>{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "$(_WorkerName)",
+  "main": "build/worker/shim.mjs",
+  "compatibility_date": "2026-01-01",
+  "build": {
+    "command": "dotnet build $(MSBuildProjectFile) -c Release"
+  }
+}</_WranglerTemplate>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(_WranglerConfigPath)"
+                      Lines="$(_WranglerTemplate)"
+                      Overwrite="false"
+                      Condition="!Exists('$(_WranglerConfigPath)')" />
+    <Message Importance="High"
+             Condition="Exists('$(_WranglerConfigPath)')"
+             Text="SharpFlare: Wrangler config ready at '$(_WranglerConfigPath)'." />
+  </Target>
+
+  <Target Name="WranglerDev" DependsOnTargets="Build">
+    <Exec Command="$(SharpFlareWranglerCommand) dev" WorkingDirectory="$(MSBuildProjectDirectory)" />
+  </Target>
+
+  <Target Name="WranglerDeploy" DependsOnTargets="Build">
+    <Exec Command="$(SharpFlareWranglerCommand) deploy" WorkingDirectory="$(MSBuildProjectDirectory)" />
+  </Target>
+</Project>

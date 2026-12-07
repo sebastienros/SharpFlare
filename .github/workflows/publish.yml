@@ -1,0 +1,120 @@
+name: Publish
+
+permissions:
+  contents: read
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      attestations: write
+      contents: read
+      id-token: write
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      NUGET_PACKAGES: /mnt/nuget/packages
+      NUGET_HTTP_CACHE_PATH: ${{ github.workspace }}/.nuget/http-cache
+      NUGET_SCRATCH: ${{ github.workspace }}/.nuget/scratch
+      NUGET_PLUGINS_CACHE_PATH: ${{ github.workspace }}/.nuget/plugins
+
+    steps:
+    - uses: actions/checkout@v6
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+
+    - name: Prepare Linux NuGet package directory
+      shell: bash
+      run: sudo install -d -o "$(id -u)" -g "$(id -g)" "$NUGET_PACKAGES"
+
+    - uses: actions/setup-dotnet@v5
+      with:
+        dotnet-version: |
+          10.0.x
+        global-json-file: global.json
+        check-latest: false
+
+    - uses: actions/setup-node@v5
+      with:
+        node-version: '22'
+
+    - name: Validate release tag
+      id: release
+      shell: bash
+      run: |
+        set -euo pipefail
+        core_identifier='(0|[1-9][0-9]*)'
+        prerelease_identifier='(0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)'
+        release_pattern="^v${core_identifier}\.${core_identifier}\.${core_identifier}(-${prerelease_identifier}(\.${prerelease_identifier})*)?$"
+        if [[ ! "$GITHUB_REF_NAME" =~ $release_pattern ]]; then
+          echo "::error::Release tags must be semantic versions such as v1.2.3 or v1.2.3-preview.1."
+          exit 1
+        fi
+
+        release_commit="$(git rev-parse "${GITHUB_REF_NAME}^{commit}")"
+        if ! git merge-base --is-ancestor "$release_commit" origin/main; then
+          echo "::error::Release tags must point to a commit contained in origin/main."
+          exit 1
+        fi
+
+        echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+    - name: Pack release packages
+      shell: bash
+      run: |
+        set -euo pipefail
+        mkdir -p artifacts/packages
+        VERSION="${{ steps.release.outputs.version }}"
+        dotnet pack src/SharpFlare/SharpFlare.csproj -c Release -o artifacts/packages -p:Version="$VERSION" -p:ContinuousIntegrationBuild=True
+        dotnet pack src/SharpFlare.Sdk/SharpFlare.Sdk.csproj -c Release -o artifacts/packages -p:Version="$VERSION" -p:ContinuousIntegrationBuild=True
+        dotnet pack src/SharpFlare.Templates/SharpFlare.Templates.csproj -c Release -o artifacts/packages -p:Version="$VERSION" -p:ContinuousIntegrationBuild=True
+
+    - name: Smoke-test release packages in workerd
+      shell: bash
+      run: |
+        set -euo pipefail
+        VERSION="${{ steps.release.outputs.version }}"
+        node -e "const fs=require('fs'); const g=JSON.parse(fs.readFileSync('global.json','utf8')); g['msbuild-sdks']['SharpFlare.Sdk']='$VERSION'; fs.writeFileSync('global.json', JSON.stringify(g, null, 2));"
+        for proj in \
+          samples/HelloWorker/HelloWorker.csproj \
+          samples/ScheduledWorker/ScheduledWorker.csproj \
+          samples/StorageWorker/StorageWorker.csproj \
+          samples/DurableObjectWorker/DurableObjectWorker.csproj \
+          samples/QueueWorker/QueueWorker.csproj \
+          samples/ServiceBindingsWorker/BackendWorker/BackendWorker.csproj \
+          samples/ServiceBindingsWorker/FrontendWorker/FrontendWorker.csproj; do
+          dotnet build "$proj" -c Release -nr:false
+        done
+        node tests/run-integration-tests.mjs
+
+    - name: Attest NuGet packages
+      uses: actions/attest-build-provenance@v3
+      with:
+        subject-path: artifacts/packages/*.nupkg
+
+    - name: NuGet login
+      id: nuget-login
+      uses: NuGet/login@v1
+      with:
+        user: sebastienros
+
+    - name: Push to NuGet.org
+      shell: bash
+      env:
+        NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+      run: |
+        set -euo pipefail
+        for package in artifacts/packages/*.nupkg; do
+          dotnet nuget push "$package" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+        done

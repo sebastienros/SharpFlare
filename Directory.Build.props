@@ -1,0 +1,21 @@
+<Project>
+  <PropertyGroup>
+    <VersionPrefix>0.1.0</VersionPrefix>
+    <VersionSuffix>preview.1</VersionSuffix>
+    <Authors>SharpFlare Contributors</Authors>
+    <Company>SharpFlare</Company>
+    <Product>SharpFlare</Product>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageIcon>icon.png</PackageIcon>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <RepositoryType>git</RepositoryType>
+    <PackageProjectUrl>https://github.com/sebastienros/SharpFlare</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/sebastienros/SharpFlare</RepositoryUrl>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <SharpFlareNetWasmSdkVersion>0.16.0</SharpFlareNetWasmSdkVersion>
+    <RestoreAdditionalProjectSources>$(RestoreAdditionalProjectSources);$(MSBuildThisFileDirectory)artifacts/packages</RestoreAdditionalProjectSources>
+  </PropertyGroup>
+</Project>

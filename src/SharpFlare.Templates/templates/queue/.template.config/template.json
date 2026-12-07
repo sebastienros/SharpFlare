@@ -1,0 +1,14 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "SharpFlare Contributors",
+  "classifications": ["Cloud", "Cloudflare", "Queues", "Wasm"],
+  "identity": "SharpFlare.Templates.Queue",
+  "name": "SharpFlare Queue Cloudflare Worker",
+  "shortName": "sharpflare-queue",
+  "sourceName": "SharpFlareQueueWorker",
+  "preferNameDirectory": true,
+  "tags": {
+    "language": "C#",
+    "type": "project"
+  }
+}

@@ -1,0 +1,84 @@
+---
+title: SharpFlare
+description: Build Cloudflare Workers in C# / .NET with full Rust (workers-rs) parity, powered by NetWasm and Wrangler.
+layout: base.html
+body_class: home
+---
+<main id="main" class="home" data-pagefind-ignore="all">
+  <section class="hero">
+    <div class="hero__copy">
+      <p class="eyebrow"><span class="eyebrow__dot"></span>Powered by NetWasm &amp; Cloudflare workerd</p>
+      <h1 class="hero__title">C# in. Edge Workers out. <em>Without the heavy runtime.</em></h1>
+      <p class="hero__lede">SharpFlare compiles idiomatic C# and .NET into compact standalone WebAssembly modules for Cloudflare Workers. Write HTTP APIs, Cron Triggers, Durable Objects, Queues, and WebSockets with a 5-line <code>.csproj</code> and deploy with Wrangler.</p>
+      <div class="hero__actions">
+        <a class="button button--primary" href="{{ meta.base }}guide/getting-started/">Get started</a>
+        <a class="button button--ghost" href="{{ meta.base }}benchmarks/">View benchmarks</a>
+      </div>
+      <div class="install" data-copy-root>
+        <span class="install__prompt" aria-hidden="true">$</span>
+        <code class="install__command">dotnet new install SharpFlare.Templates &amp;&amp; dotnet new sharpflare-http -n MyWorker</code>
+        <button class="install__copy" type="button" data-copy>Copy</button>
+      </div>
+    </div>
+    <div class="hero__visual" aria-label="Building a SharpFlare Worker">
+      <div class="terminal">
+        <div class="terminal__bar"><span></span><span></span><span></span><p>~/my-worker</p></div>
+{% raw %}<pre class="terminal__body"><code><span class="t-prompt">$</span> dotnet build -c Release
+  NetWasm: Compiling MyWorker.dll for wasm32...
+  NetWasm: Optimizing module with wasm-opt -Oz...
+  <span class="t-ok">✓</span> SharpFlare: Emitted build/worker/ (434 KB gzipped)
+<span class="t-prompt">$</span> npx wrangler dev
+  <span class="t-ok">✓</span> Ready on http://127.0.0.1:8787
+<span class="t-prompt">$</span> curl http://127.0.0.1:8787/hello/Edge
+  <span class="t-accent">Hello, Edge from C# on Cloudflare Workers!</span></code></pre>{% endraw %}
+      </div>
+      <div class="dial" aria-hidden="true">{% include "logo.html" %}</div>
+    </div>
+  </section>
+
+  <section class="twelve" aria-labelledby="features-title">
+    <header class="section-head">
+      <p class="section-head__kicker">Full workers-rs feature parity</p>
+      <h2 id="features-title">Everything Cloudflare Workers offers, in C#</h2>
+    </header>
+    <ol class="twelve__grid">
+      <li><span class="n">01</span><h3>HTTP APIs &amp; Router</h3><p>Built-in <code>CfRouter</code> with <code>:param</code>, <code>{param}</code>, <code>*wildcard</code> routes, middleware, and source-generated <code>System.Text.Json</code>.</p><a href="{{ meta.base }}workers/http/">HTTP Workers</a></li>
+      <li><span class="n">02</span><h3>Cron Triggers</h3><p>Override <code>ScheduledAsync</code> to run periodic edge jobs on any cron schedule with KV or D1 persistence.</p><a href="{{ meta.base }}workers/scheduled/">Scheduled Workers</a></li>
+      <li><span class="n">03</span><h3>Durable Objects</h3><p>Decorate a class with <code>[DurableObject]</code>. SharpFlare auto-exports the JS class, transactional storage, and Alarms.</p><a href="{{ meta.base }}workers/durable-objects/">Durable Objects</a></li>
+      <li><span class="n">04</span><h3>Cloudflare Queues</h3><p>Produce JSON, text, or binary messages with <code>env.GetQueue</code> and process batches in <code>QueueAsync</code> with <code>Ack</code>/<code>Retry</code>.</p><a href="{{ meta.base }}workers/queues/">Queues</a></li>
+      <li><span class="n">05</span><h3>KV, R2 &amp; D1 SQL</h3><p>First-class typed bindings for Workers KV, R2 object storage, and parameterized D1 SQLite queries.</p><a href="{{ meta.base }}bindings/">Cloudflare APIs</a></li>
+      <li><span class="n">06</span><h3>Service Bindings &amp; WebSockets</h3><p>Zero-overhead Worker-to-Worker RPC via <code>env.GetService</code> plus edge WebSockets with <code>CfWebSocketPair</code>.</p><a href="{{ meta.base }}workers/service-bindings/">Service Bindings</a></li>
+      <li><span class="n">07</span><h3>Workers AI &amp; Vectorize</h3><p>Run edge ML models via <code>env.GetAi</code>, vector search with <code>env.GetVectorize</code>, and pooled SQL via <code>env.GetHyperdrive</code>.</p><a href="{{ meta.base }}bindings/ai-vectorize-hyperdrive/">AI &amp; Vectorize</a></li>
+      <li><span class="n">08</span><h3>Custom MSBuild SDK</h3><p>One line in your <code>.csproj</code>: <code>&lt;Project Sdk="SharpFlare.Sdk"&gt;</code>. Emits a self-contained Wrangler bundle automatically.</p><a href="{{ meta.base }}guide/architecture/">Architecture</a></li>
+      <li><span class="n">09</span><h3>Zero-Reflection Source Gen</h3><p>Compile-time Roslyn generator emits only the <code>[JSExport]</code> bridges you implement, keeping Wasm binaries lean.</p><a href="{{ meta.base }}guide/limitations/">Limitations</a></li>
+    </ol>
+  </section>
+
+  <section class="flow" aria-labelledby="code-title">
+    <div class="flow__copy">
+      <p class="section-head__kicker">Ergonomic C#</p>
+      <h2 id="code-title">Write a Worker in 20 lines of C#</h2>
+      <p>Decorate a <code>WorkerEntrypoint</code> with <code>[Worker]</code>, override the handlers you need, and run <code>npx wrangler dev</code>. SharpFlare generates the NetWasm exports and Cloudflare <code>shim.mjs</code> automatically.</p>
+      <a class="button button--ghost" href="{{ meta.base }}guide/getting-started/">Follow the quickstart</a>
+    </div>
+    <div class="flow__code">
+{% raw %}<pre data-lang="csharp" data-meta="title=&quot;Worker.cs&quot;"><code class="language-csharp">using SharpFlare;
+
+[Worker]
+public sealed class Worker : WorkerEntrypoint
+{
+    private static readonly CfRouter Router = new CfRouter()
+        .Get("/hello/:name", ctx =>
+        {
+            var name = ctx.GetRequiredParam("name");
+            var env = ctx.Env.TryGetVar("ENVIRONMENT") ?? "prod";
+            return CfResponse.OkText($"Hello {name} from {env}!");
+        });
+
+    public override Task&lt;CfResponse&gt; FetchAsync(
+        CfRequest request, CfEnv env, CfExecutionContext ctx)
+        =&gt; Router.RunAsync(request, env, ctx);
+}</code></pre>{% endraw %}
+    </div>
+  </section>
+</main>

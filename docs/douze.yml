@@ -1,0 +1,74 @@
+# SharpFlare documentation site, built with Douze.
+#
+#   douze serve -s docs        http://localhost:8080/SharpFlare/
+#   douze -s docs              writes docs/_site; the site is docs/_site/SharpFlare
+
+site:
+  url: https://sebastienros.github.io
+  output: _site
+
+markdown:
+  extensions: [pipetables, footnotes, tasklists, definitionlists, attributes, autolinks, alerts, customcontainers]
+  aside:
+    kinds: [note, tip, caution, danger]
+
+steps:
+  site-data:
+    inputs: "_data/**/*.{yml,yaml,json}"
+    uses: data
+    with:
+      scope: site
+  folder-data:
+    inputs: "_content/**/*.{yml,yaml,json}"
+    uses: data
+    with:
+      scope: folder
+      root: _content
+  pages:
+    inputs: ["_content/**", "!_content/**/*.{yml,yaml,json}"]
+    needs: [site-data, folder-data]
+    uses: frontmatter
+    with:
+      require: [title]
+  permalink:
+    needs: pages
+    uses: permalink
+    with:
+      root: _content
+  collections:
+    needs: permalink
+    uses: collect
+  render:
+    needs: [permalink, collections]
+    uses: liquid
+  markdown:
+    needs: render
+    uses: markdown
+  headings:
+    needs: markdown
+    uses: headings
+    match: ["**/*.html", "!SharpFlare/index.html"]
+    with:
+      anchors: true
+      levels: [2, 3]
+  highlight:
+    needs: headings
+    uses: highlight
+    with:
+      themes: [github-light, github-dark]
+      stylesheet: SharpFlare/assets/code.css
+  layout:
+    needs: highlight
+    uses: layout
+  links:
+    needs: layout
+    uses: links
+  check-links:
+    needs: links
+    uses: check-links
+  write:
+    needs: links
+    uses: write
+  search:
+    needs: write
+    run: "npx --yes pagefind --site {{ site }}/SharpFlare --glob \"**/*.html\" --quiet"

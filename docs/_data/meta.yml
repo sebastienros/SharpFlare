@@ -1,0 +1,6 @@
+title: SharpFlare
+tagline: Build Cloudflare Workers in C# / .NET with NetWasm
+base: /SharpFlare/
+repo: https://github.com/sebastienros/SharpFlare
+edit: https://github.com/sebastienros/SharpFlare/edit/main/docs/
+index_pages: [/SharpFlare/workers/, /SharpFlare/bindings/]

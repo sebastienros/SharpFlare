@@ -128,7 +128,7 @@
       }
     },
     "rust": {
-      "name": "Rust (workers-rs 0.9)",
+      "name": "Rust (Wasm)",
       "bundle": {
         "totalRawKb": 458.1,
         "totalGzipKb": 161.7,
@@ -247,7 +247,7 @@
       }
     },
     "csharp": {
-      "name": "SharpFlare (C# / NetWasm 0.16)",
+      "name": "SharpFlare (C# Wasm)",
       "bundle": {
         "totalRawKb": 3057.8,
         "totalGzipKb": 616.4,

@@ -1,13 +1,13 @@
 ---
 title: SharpFlare
-description: Build Cloudflare Workers in C# / .NET with full Rust (workers-rs) parity, powered by NetWasm and Wrangler.
+description: Build Cloudflare Workers in C# / .NET compiled ahead-of-time to WebAssembly and deployed with Wrangler.
 layout: base.html
 body_class: home
 ---
 <main id="main" class="home" data-pagefind-ignore="all">
   <section class="hero">
     <div class="hero__copy">
-      <p class="eyebrow"><span class="eyebrow__dot"></span>Powered by NetWasm &amp; Cloudflare workerd</p>
+      <p class="eyebrow"><span class="eyebrow__dot"></span>C# / .NET for Cloudflare Workers</p>
       <h1 class="hero__title">C# in. Edge Workers out. <em>Without the heavy runtime.</em></h1>
       <p class="hero__lede">SharpFlare compiles idiomatic C# and .NET into compact standalone WebAssembly modules for Cloudflare Workers. Write HTTP APIs, Cron Triggers, Durable Objects, Queues, and WebSockets with a 5-line <code>.csproj</code> and deploy with Wrangler.</p>
       <div class="hero__actions">
@@ -24,8 +24,8 @@ body_class: home
       <div class="terminal">
         <div class="terminal__bar"><span></span><span></span><span></span><p>~/my-worker</p></div>
 {% raw %}<pre class="terminal__body"><code><span class="t-prompt">$</span> dotnet build -c Release
-  NetWasm: Compiling MyWorker.dll for wasm32...
-  NetWasm: Optimizing module with wasm-opt -Oz...
+  Compiling MyWorker.dll for wasm32...
+  Optimizing module with wasm-opt -Oz...
   <span class="t-ok">✓</span> SharpFlare: Emitted build/worker/ (434 KB gzipped)
 <span class="t-prompt">$</span> npx wrangler dev
   <span class="t-ok">✓</span> Ready on http://127.0.0.1:8787
@@ -38,7 +38,7 @@ body_class: home
 
   <section class="twelve" aria-labelledby="features-title">
     <header class="section-head">
-      <p class="section-head__kicker">Full workers-rs feature parity</p>
+      <p class="section-head__kicker">Full platform coverage</p>
       <h2 id="features-title">Everything Cloudflare Workers offers, in C#</h2>
     </header>
     <ol class="twelve__grid">
@@ -58,7 +58,7 @@ body_class: home
     <div class="flow__copy">
       <p class="section-head__kicker">Ergonomic C#</p>
       <h2 id="code-title">Write a Worker in 20 lines of C#</h2>
-      <p>Decorate a <code>WorkerEntrypoint</code> with <code>[Worker]</code>, override the handlers you need, and run <code>npx wrangler dev</code>. SharpFlare generates the NetWasm exports and Cloudflare <code>shim.mjs</code> automatically.</p>
+      <p>Decorate a <code>WorkerEntrypoint</code> with <code>[Worker]</code>, override the handlers you need, and run <code>npx wrangler dev</code>. SharpFlare generates the WebAssembly exports and Cloudflare <code>shim.mjs</code> automatically.</p>
       <a class="button button--ghost" href="{{ meta.base }}guide/getting-started/">Follow the quickstart</a>
     </div>
     <div class="flow__code">
@@ -96,7 +96,7 @@ public sealed class Worker : WorkerEntrypoint
       <div class="bench-row" data-generator="rust"><span class="bench-label">Rust</span><span class="bench-bar" style="--value: 0.068"></span><span class="bench-value">0.150 ms</span></div>
       <div class="bench-row" data-generator="sharpflare"><span class="bench-label">SharpFlare</span><span class="bench-bar" style="--value: 0.078"></span><span class="bench-value">0.173 ms</span></div>
       <div class="bench-row" data-generator="typescript"><span class="bench-label">TypeScript</span><span class="bench-bar" style="--value: 1"></span><span class="bench-value">2.210 ms</span></div>
-      <p class="bench-note">Measured in local Cloudflare workerd (wrangler 4.169.1, darwin-arm64) across identical TypeScript, Rust (workers-rs 0.9), and SharpFlare (C# / NetWasm 0.16) workers. Total gzipped upload: 616.4 KB (nearly 5× under the 3 MB Free-tier limit).</p>
+      <p class="bench-note">Measured in local Cloudflare workerd (wrangler 4.169.1, darwin-arm64) across identical TypeScript, Rust, and SharpFlare (C#) workers. Total gzipped upload: 616.4 KB (nearly 5× under the 3 MB Free-tier limit).</p>
     </div>
     <p><a class="button button--ghost" href="{{ meta.base }}benchmarks/">Read full benchmark results &amp; methodology</a></p>
   </section>

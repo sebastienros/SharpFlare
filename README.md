@@ -6,7 +6,7 @@
 [![Build](https://github.com/sebastienros/SharpFlare/actions/workflows/build.yml/badge.svg)](https://github.com/sebastienros/SharpFlare/actions/workflows/build.yml)
 [![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-f0521a)](https://sebastienros.github.io/SharpFlare/)
 
-**Build [Cloudflare Workers](https://workers.cloudflare.com/) in C# / .NET with full [Rust (`workers-rs`)](https://developers.cloudflare.com/workers/languages/rust/) feature parity — powered by [NetWasm](https://www.netwasm.com/).**
+**Build [Cloudflare Workers](https://workers.cloudflare.com/) in C# / .NET — compiled ahead-of-time to standalone WebAssembly.**
 
 SharpFlare compiles your C# Workers ahead-of-time into tiny, standalone WebAssembly modules (no Mono, no CoreCLR, no `dotnet.js`) and emits a zero-config, Wrangler-ready bundle on `dotnet build`.
 
@@ -14,36 +14,36 @@ SharpFlare compiles your C# Workers ahead-of-time into tiny, standalone WebAssem
 
 ## Why SharpFlare?
 
-- **Tiny AOT Wasm binaries** via [NetWasm](https://www.netwasm.com/) + `wasm-opt -Oz` (~400 KB–2.1 MB uncompressed, ~140–450 KB gzipped — well under Cloudflare's 3 MB Free tier limit).
+- **Tiny AOT Wasm binaries** (~400 KB–2.1 MB uncompressed, ~140–450 KB gzipped — well under Cloudflare's 3 MB Free tier limit).
 - **Zero-boilerplate MSBuild SDK (`SharpFlare.Sdk`)**: just `<Project Sdk="SharpFlare.Sdk">`.
-- **Compile-time Roslyn Source Generator (`SharpFlare.SourceGenerator`)**: decorate classes with `[Worker]` and `[DurableObject]`; SharpFlare generates NetWasm `[JSExport]` entrypoints and the Wrangler `shim.mjs` (including ES6 Durable Object class exports!) automatically.
+- **Compile-time Roslyn Source Generator (`SharpFlare.SourceGenerator`)**: decorate classes with `[Worker]` and `[DurableObject]`; SharpFlare generates WebAssembly exports and the Wrangler `shim.mjs` (including ES6 Durable Object class exports!) automatically.
 - **Full Cloudflare platform bindings** via `CfEnv` — Vars, Secrets, KV, R2, D1, Queues, Durable Objects (+ Alarms & Hibernatable WebSockets), Service Bindings, Workers AI, Vectorize, Hyperdrive, Cache API, Outbound Fetch, Cron Triggers, Tail Workers, WebSockets, and a raw `JSObject` escape hatch.
 - **Native Wrangler workflow**: `wrangler dev`, `wrangler deploy`, `wrangler secret put`, multi-worker service bindings, and `--test-scheduled` work out of the box.
 
 ---
 
-## Feature Parity with Rust (`workers-rs`)
+## Supported Cloudflare Workers Capabilities
 
-| Capability | Rust (`workers-rs`) | SharpFlare (C# / NetWasm) |
-| :--- | :--- | :--- |
-| HTTP `fetch` handler | `#[event(fetch)]` | `[Worker]` + `FetchAsync` |
-| Built-in HTTP Router | `Router` | `CfRouter` (`:param`, `{param}`, `*wildcard`, middleware) |
-| Cron Triggers (`scheduled`) | `#[event(scheduled)]` | `[Worker]` + `ScheduledAsync` |
-| Queues Producer & Consumer | `env.queue(...)` / `#[event(queue)]` | `env.GetQueue(...)` / `QueueAsync` |
-| Durable Objects + Storage + Alarms | `#[durable_object]` | `[DurableObject]` + `DurableObjectBase` + `AlarmAsync` |
-| Tail Workers | `tail` | `TailAsync` |
-| Vars & Secrets | `env.var` / `env.secret` | `env.GetVar` / `env.GetSecret` |
-| Workers KV | `env.kv(...)` | `env.GetKv(...)` |
-| R2 Object Storage | `env.bucket(...)` | `env.GetBucket(...)` |
-| D1 SQL Database | `env.d1(...)` | `env.GetD1(...)` |
-| Service Bindings | `env.service(...)` | `env.GetService(...)` |
-| Workers AI | `env.ai(...)` | `env.GetAi(...)` |
-| Vectorize | `env.vectorize(...)` | `env.GetVectorize(...)` |
-| Hyperdrive | `env.hyperdrive(...)` | `env.GetHyperdrive(...)` |
-| Cache API & Outbound Fetch | `Cache` / `Fetch` | `CfCache` / `CfFetch` |
-| WebSockets | `WebSocketPair` | `CfWebSocketPair` / `CfWebSocket` |
-| ExecutionContext (`waitUntil`) | `ctx.wait_until(...)` | `ctx.WaitUntil(Task)` |
-| Custom Build SDK & CLI Templates | `worker-build` + `cargo-generate` | `SharpFlare.Sdk` + `dotnet new sharpflare-*` |
+| Capability | SharpFlare (C# / .NET) |
+| :--- | :--- |
+| HTTP `fetch` handler | `[Worker]` + `FetchAsync` |
+| Built-in HTTP Router | `CfRouter` (`:param`, `{param}`, `*wildcard`, middleware) |
+| Cron Triggers (`scheduled`) | `[Worker]` + `ScheduledAsync` |
+| Queues Producer & Consumer | `env.GetQueue(...)` / `QueueAsync` |
+| Durable Objects + Storage + Alarms | `[DurableObject]` + `DurableObjectBase` + `AlarmAsync` |
+| Tail Workers | `TailAsync` |
+| Vars & Secrets | `env.GetVar` / `env.GetSecret` |
+| Workers KV | `env.GetKv(...)` |
+| R2 Object Storage | `env.GetBucket(...)` |
+| D1 SQL Database | `env.GetD1(...)` |
+| Service Bindings | `env.GetService(...)` |
+| Workers AI | `env.GetAi(...)` |
+| Vectorize | `env.GetVectorize(...)` |
+| Hyperdrive | `env.GetHyperdrive(...)` |
+| Cache API & Outbound Fetch | `CfCache` / `CfFetch` |
+| WebSockets | `CfWebSocketPair` / `CfWebSocket` |
+| ExecutionContext (`waitUntil`) | `ctx.WaitUntil(Task)` |
+| Custom Build SDK & CLI Templates | `SharpFlare.Sdk` + `dotnet new sharpflare-*` |
 
 ---
 
@@ -62,7 +62,7 @@ SharpFlare compiles your C# Workers ahead-of-time into tiny, standalone WebAssem
 
 This creates three NuGet packages in `artifacts/packages/`:
 - `SharpFlare` — core C# runtime library + bundled Roslyn source generator
-- `SharpFlare.Sdk` — custom MSBuild SDK wrapping `NetWasm.Sdk`
+- `SharpFlare.Sdk` — custom MSBuild SDK for building and bundling Cloudflare Workers
 - `SharpFlare.Templates` — `dotnet new` project templates
 
 ### 2. Create a Worker from Templates
@@ -152,11 +152,11 @@ node tests/run-integration-tests.mjs
 
 ---
 
-## Benchmarks (TypeScript vs Rust `workers-rs` 0.9 vs SharpFlare C# / NetWasm)
+## Benchmarks (TypeScript vs Rust vs SharpFlare C#)
 
 Measured inside Cloudflare's `workerd` runtime via Wrangler on `darwin-arm64` — see the **[full benchmark report & methodology](https://sebastienros.github.io/SharpFlare/benchmarks/)** on the docs site (raw data in [benchmarks/results.json](benchmarks/results.json)):
 
-| Metric | TypeScript (V8 JS) | Rust (`workers-rs` 0.9) | SharpFlare (C# / NetWasm) |
+| Metric | TypeScript (V8 JS) | Rust (Wasm) | SharpFlare (C# Wasm) |
 | :--- | ---: | ---: | ---: |
 | **Total bundle (gzip)** *(3 MB Free / 10 MB Paid)* | 2.9 KB | 161.7 KB | **616.4 KB** (434.8 KB Wasm) |
 | **Cold 1st request (p50)** | 17.6 ms | 17.3 ms | **28.7 ms** |
@@ -165,7 +165,7 @@ Measured inside Cloudflare's `workerd` runtime via Wrangler on `darwin-arm64` �
 | **CPU Sieve 100k** (RPS / handler CPU) | 339 req/s · 2.210 ms | 1,321 req/s · 0.150 ms | **1,193 req/s · 0.173 ms** (**3.5× TS**) |
 | **KV Read** (RPS / handler CPU) | 1,131 req/s · 2.940 ms | 1,232 req/s · 2.820 ms | **1,064 req/s · 2.952 ms** |
 
-- **3.5× higher throughput & 12.8× lower CPU time** than TypeScript on CPU-bound compute (~90% of Rust `workers-rs`).
+- **3.5× higher throughput & 12.8× lower CPU time** than TypeScript on CPU-bound compute (~90% of Rust).
 - **Source-generated `System.Text.Json`** matches TypeScript handler CPU (`0.620 ms` vs `0.610 ms`).
 - **616.4 KB gzipped** total upload — nearly **5× below** Cloudflare's 3 MB Free-tier limit.
 

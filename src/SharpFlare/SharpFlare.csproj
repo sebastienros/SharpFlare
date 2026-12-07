@@ -3,8 +3,8 @@
     <TargetFramework>net10.0-netwasm</TargetFramework>
     <OutputType>Library</OutputType>
     <PackageId>SharpFlare</PackageId>
-    <Description>Idiomatic .NET / C# runtime library for Cloudflare Workers powered by NetWasm, providing full access to Cloudflare bindings (Secrets, Vars, KV, R2, D1, Queues, Durable Objects, Service Bindings, Workers AI, Vectorize, Hyperdrive, Cache, WebSockets, Cron Triggers, and Tail Workers).</Description>
-    <PackageTags>cloudflare;workers;wasm;webassembly;netwasm;dotnet;csharp;serverless;edge</PackageTags>
+    <Description>Idiomatic .NET / C# runtime library for Cloudflare Workers, providing full access to Cloudflare bindings (Secrets, Vars, KV, R2, D1, Queues, Durable Objects, Service Bindings, Workers AI, Vectorize, Hyperdrive, Cache, WebSockets, Cron Triggers, and Tail Workers).</Description>
+    <PackageTags>cloudflare;workers;wasm;webassembly;dotnet;csharp;serverless;edge</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>

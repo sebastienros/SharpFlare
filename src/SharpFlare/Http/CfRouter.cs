@@ -32,7 +32,7 @@ public delegate Task<CfResponse> CfRouteHandler(CfRouteContext context);
 public delegate Task<CfResponse> CfMiddleware(CfRouteContext context, CfRouteHandler next);
 
 /// <summary>
-/// Lightweight, AOT-friendly HTTP router for Cloudflare Workers, inspired by <c>workers-rs</c>'s <c>Router</c>.
+/// Lightweight, AOT-friendly HTTP router for Cloudflare Workers.
 /// Supports static paths, <c>:param</c> / <c>{param}</c> route parameters, <c>*wildcard</c> catch-alls,
 /// middleware pipelines, and custom not-found / error handlers.
 /// </summary>

@@ -1,6 +1,6 @@
 ---
 title: Architecture
-description: How SharpFlare compiles C# with NetWasm, generates Wrangler shims, and runs inside Cloudflare workerd.
+description: How SharpFlare compiles C# to WebAssembly, generates Wrangler shims, and runs inside Cloudflare workerd.
 ---
 
 SharpFlare combines three layers to deliver an idiomatic .NET authoring experience on Cloudflare's V8-based `workerd` edge runtime.

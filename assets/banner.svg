@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" fill="none" role="img" aria-labelledby="title desc">
-  <title id="title">SharpFlare - Cloudflare Workers in C# / .NET, powered by NetWasm</title>
+  <title id="title">SharpFlare - Cloudflare Workers in C# / .NET</title>
   <desc id="desc">The SharpFlare mark next to the SharpFlare wordmark and tagline on a rounded violet-to-orange gradient banner.</desc>
   <defs>
     <linearGradient id="background" x1="0" y1="0" x2="1200" y2="360" gradientUnits="userSpaceOnUse">
@@ -34,5 +34,5 @@
     </g>
   </g>
   <text x="386" y="188" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="104" font-weight="700" letter-spacing="-1.5" fill="#FFFFFF">Sharp<tspan fill="#FED7AA">Flare</tspan></text>
-  <text x="390" y="246" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="28" font-weight="400" fill="#FFF7ED">Cloudflare Workers in C# / .NET, powered by NetWasm</text>
+  <text x="390" y="246" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="28" font-weight="400" fill="#FFF7ED">Cloudflare Workers in C# / .NET</text>
 </svg>

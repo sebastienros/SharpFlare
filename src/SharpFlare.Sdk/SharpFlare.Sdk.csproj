@@ -8,8 +8,8 @@
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
     <DevelopmentDependency>true</DevelopmentDependency>
     <NoWarn>$(NoWarn);NU5100;NU5128</NoWarn>
-    <Description>Custom MSBuild SDK for building Cloudflare Workers in C# / .NET using NetWasm and Wrangler. Produces a ready-to-deploy build/worker/ bundle on dotnet build and dotnet publish.</Description>
-    <PackageTags>cloudflare;workers;wasm;netwasm;msbuild;sdk;wrangler;dotnet</PackageTags>
+    <Description>Custom MSBuild SDK for building Cloudflare Workers in C# / .NET with Wrangler. Produces a ready-to-deploy build/worker/ bundle on dotnet build and dotnet publish.</Description>
+    <PackageTags>cloudflare;workers;wasm;msbuild;sdk;wrangler;dotnet</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

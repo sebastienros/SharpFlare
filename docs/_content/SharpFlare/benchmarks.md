@@ -1,13 +1,13 @@
 ---
 title: Benchmarks
-description: Apples-to-apples benchmarks comparing SharpFlare (C# / NetWasm), Rust (workers-rs 0.9), and TypeScript inside Cloudflare's workerd runtime.
+description: Apples-to-apples benchmarks comparing SharpFlare (C#), Rust, and TypeScript inside Cloudflare's workerd runtime.
 ---
 
-To evaluate SharpFlare fairly against Cloudflare's primary runtimes — **TypeScript (V8 JS)** and **Rust (`workers-rs` 0.9)** — we built three functionally identical Workers implementing the exact same 4 endpoints and benchmarked them side-by-side inside Cloudflare's real `workerd` runtime via Wrangler.
+To evaluate SharpFlare fairly against Cloudflare's primary runtimes — **TypeScript (V8 JS)** and **Rust (WebAssembly)** — we built three functionally identical Workers implementing the exact same 4 endpoints and benchmarked them side-by-side inside Cloudflare's real `workerd` runtime via Wrangler.
 
 ## What metrics matter on Cloudflare Workers?
 
-Cloudflare's Workers platform and Rust (`workers-rs`) documentation emphasize five operational metrics:
+Cloudflare's Workers platform documentation emphasizes five operational metrics:
 
 1. **Compressed bundle size (gzip)**: Cloudflare enforces a **3 MB** compressed upload limit on Workers Free and **10 MB** compressed on Workers Paid.
 2. **Cold startup latency**: Isolates must initialize within Cloudflare's 1 s startup budget; Wasm instantiation overhead directly impacts cold first-request latency.
@@ -19,7 +19,7 @@ Cloudflare's Workers platform and Rust (`workers-rs`) documentation emphasize fi
 
 - **Hardware / OS**: Apple Silicon macOS (`darwin-arm64`)
 - **Runtime**: Cloudflare `workerd` via `wrangler 4.169.1`
-- **Toolchains**: `.NET 11.0.100` + `NetWasm.Sdk 0.16.0` (`-c Release`, `wasm-opt -Oz`), `rustc 1.95.0` + `worker 0.9.0` + `worker-build 0.9.0` (`opt-level = "s"`, `lto = true`, `wasm-opt`), TypeScript bundled by Wrangler esbuild
+- **Toolchains**: `.NET 11.0.100` + `SharpFlare.Sdk` (`-c Release`, `wasm-opt -Oz`), `rustc 1.95.0` (`opt-level = "s"`, `lto = true`, `wasm-opt`), TypeScript bundled by Wrangler esbuild
 - **Workloads** (source in `benchmarks/`):
   - `GET /plaintext` — Minimal HTTP boundary overhead (`"Hello, World!"`), 600 requests @ concurrency 16
   - `POST /json` — Parse JSON payload (string + 100 ints), reverse string, sum ints, return JSON, 600 requests @ concurrency 16
@@ -31,7 +31,7 @@ Cloudflare's Workers platform and Rust (`workers-rs`) documentation emphasize fi
 
 ### Bundle size & startup
 
-| Metric | TypeScript (V8 JS) | Rust (`workers-rs` 0.9) | SharpFlare (C# / NetWasm) |
+| Metric | TypeScript (V8 JS) | Rust (Wasm) | SharpFlare (C# Wasm) |
 | :--- | ---: | ---: | ---: |
 | **Total bundle (gzip)** *(CF upload limit: 3 MB Free / 10 MB Paid)* | **2.9 KB** | **161.7 KB** | **616.4 KB** |
 | Total bundle (uncompressed) | 7.5 KB | 458.1 KB | 3,057.8 KB |
@@ -46,7 +46,7 @@ Cloudflare's Workers platform and Rust (`workers-rs`) documentation emphasize fi
 
 ### Warm throughput, latency, and handler CPU time
 
-| Workload | Metric | TypeScript (V8 JS) | Rust (`workers-rs` 0.9) | SharpFlare (C# / NetWasm) |
+| Workload | Metric | TypeScript (V8 JS) | Rust (Wasm) | SharpFlare (C# Wasm) |
 | :--- | :--- | ---: | ---: | ---: |
 | **Plaintext** | Throughput | 1,508 req/s | 1,645 req/s | **1,468 req/s** |
 | | Latency p50 / p95 / p99 | 10.3 / 13.6 / 16.7 ms | 9.6 / 12.7 / 15.9 ms | **10.8 / 14.3 / 16.2 ms** |
@@ -63,10 +63,10 @@ Cloudflare's Workers platform and Rust (`workers-rs`) documentation emphasize fi
 
 ## Key takeaways
 
-1. **CPU-bound edge compute**: SharpFlare executes the 100k Sieve of Eratosthenes in **0.173 ms** of handler CPU (**1,193 req/s**), delivering **3.5× higher throughput** and **12.8× lower CPU time** than TypeScript (2.210 ms / 339 req/s) — reaching **~90% of Rust's `workers-rs` performance** (0.150 ms / 1,321 req/s). On Cloudflare's CPU-billed pricing model, lower CPU time directly translates to lower cost and higher headroom under the 10 ms Free-tier ceiling.
+1. **CPU-bound edge compute**: SharpFlare executes the 100k Sieve of Eratosthenes in **0.173 ms** of handler CPU (**1,193 req/s**), delivering **3.5× higher throughput** and **12.8× lower CPU time** than TypeScript (2.210 ms / 339 req/s) — reaching **~90% of Rust's performance** (0.150 ms / 1,321 req/s). On Cloudflare's CPU-billed pricing model, lower CPU time directly translates to lower cost and higher headroom under the 10 ms Free-tier ceiling.
 2. **JSON & KV workloads**: Source-generated `System.Text.Json` in SharpFlare matches TypeScript's handler CPU time (**0.620 ms** vs 0.610 ms) and slightly edges out `serde_json` over `wasm-bindgen` (0.873 ms). Async KV reads are I/O-bound (~2.9 ms across all three runtimes).
 3. **Bundle size**: At **616.4 KB gzipped** (434.8 KB Wasm + 181.6 KB JS), SharpFlare is larger than Rust (161.7 KB) and TypeScript (2.9 KB), yet sits nearly **5× below Cloudflare's 3 MB Free-tier limit** and **16× below the 10 MB Paid-tier limit**. Workers that don't pull in `System.Text.Json` (like `FrontendWorker`) are even smaller (~400 KB raw / ~140 KB Wasm gzipped).
-4. **Cold starts**: SharpFlare's cold first request adds ~11 ms over TypeScript and Rust (28.7 ms vs ~17.5 ms p50) due to initializing the larger `.wasm` module and NetWasm hosting session — still well inside Cloudflare's 1,000 ms startup limit.
+4. **Cold starts**: SharpFlare's cold first request adds ~11 ms over TypeScript and Rust (28.7 ms vs ~17.5 ms p50) due to initializing the larger `.wasm` module and JS hosting session — still well inside Cloudflare's 1,000 ms startup limit.
 
 ## Reproducing the benchmarks
 

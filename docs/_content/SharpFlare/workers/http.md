@@ -3,7 +3,7 @@ title: HTTP Workers
 description: Handle HTTP requests with FetchAsync, CfRouter, middleware, source-generated JSON, binary payloads, and ctx.WaitUntil.
 ---
 
-HTTP Workers handle incoming web traffic via `FetchAsync`. SharpFlare includes `CfRouter` (inspired by `workers-rs`'s `Router`) with route parameters (`:id`, `{id}`), catch-all wildcards (`*path`), query string parsing, and middleware pipelines.
+HTTP Workers handle incoming web traffic via `FetchAsync`. SharpFlare includes `CfRouter` with route parameters (`:id`, `{id}`), catch-all wildcards (`*path`), query string parsing, and middleware pipelines.
 
 ## Complete example
 

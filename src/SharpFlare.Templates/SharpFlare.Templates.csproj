@@ -3,8 +3,8 @@
     <PackageType>Template</PackageType>
     <PackageId>SharpFlare.Templates</PackageId>
     <Title>SharpFlare Cloudflare Workers Templates</Title>
-    <Description>dotnet new templates for creating C# / .NET Cloudflare Workers (HTTP API, Scheduled Cron Trigger, Durable Object, and Queue Producer/Consumer) powered by SharpFlare and NetWasm.</Description>
-    <PackageTags>dotnet-new;templates;cloudflare;workers;sharpflare;netwasm;wasm;csharp</PackageTags>
+    <Description>dotnet new templates for creating C# / .NET Cloudflare Workers (HTTP API, Scheduled Cron Trigger, Durable Object, and Queue Producer/Consumer) with SharpFlare.</Description>
+    <PackageTags>dotnet-new;templates;cloudflare;workers;sharpflare;wasm;csharp</PackageTags>
     <TargetFramework>netstandard2.0</TargetFramework>
     <IncludeContentInPack>true</IncludeContentInPack>
     <IncludeBuildOutput>false</IncludeBuildOutput>

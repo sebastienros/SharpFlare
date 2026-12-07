@@ -1,6 +1,6 @@
 ---
 title: Limitations
-description: Known constraints of NetWasm and Cloudflare Workers (reflection, bundle sizes, single-threading, streaming, and sandbox rules).
+description: Known constraints of AOT WebAssembly and Cloudflare Workers (reflection, bundle sizes, single-threading, streaming, and sandbox rules).
 ---
 
 SharpFlare builds on **NetWasm** (closed-world AOT .NET-to-WebAssembly) and **Cloudflare Workers (`workerd`)**. Understand these constraints before choosing SharpFlare for a workload.

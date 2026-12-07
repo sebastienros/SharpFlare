@@ -3,7 +3,7 @@ title: Worker types
 description: Overview of all Cloudflare Worker triggers and handlers supported by SharpFlare.
 ---
 
-SharpFlare supports every Cloudflare Worker trigger available in Rust (`workers-rs`) and TypeScript. A single `[Worker]` class can implement one or multiple handlers, and the same assembly can also export one or more `[DurableObject]` classes.
+SharpFlare supports every Cloudflare Worker trigger available on the platform. A single `[Worker]` class can implement one or multiple handlers, and the same assembly can also export one or more `[DurableObject]` classes.
 
 | Worker Type | C# Entrypoint | Wrangler Config |
 | :--- | :--- | :--- |
@@ -16,5 +16,5 @@ SharpFlare supports every Cloudflare Worker trigger available in Rust (`workers-
 | [Tail Workers](tail-workers.md) | `TailAsync(IReadOnlyList<CfTailItem>, CfEnv, CfExecutionContext)` | `tail_consumers` |
 
 :::tip[Pay only for what you implement]
-`SharpFlare.SourceGenerator` inspects which virtual methods your `[Worker]` overrides and emits NetWasm `[JSExport]` bridges only for those handlers. Unused handlers are tree-shaken out of the `.wasm` binary.
+`SharpFlare.SourceGenerator` inspects which virtual methods your `[Worker]` overrides and emits `[JSExport]` bridges only for those handlers. Unused handlers are tree-shaken out of the `.wasm` binary.
 :::

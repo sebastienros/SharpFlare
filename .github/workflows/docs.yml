@@ -45,8 +45,8 @@ jobs:
 
     - name: Build SharpFlare assembly and XML docs for API reference
       run: |
+        mkdir -p artifacts/packages docs/_api
         dotnet build src/SharpFlare/SharpFlare.csproj -c Release
-        mkdir -p docs/_api
         cp src/SharpFlare/bin/Release/net10.0-netwasm/SharpFlare.dll docs/_api/
         cp src/SharpFlare/bin/Release/net10.0-netwasm/SharpFlare.xml docs/_api/
 

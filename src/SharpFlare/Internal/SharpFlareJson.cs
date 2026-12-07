@@ -59,9 +59,20 @@ internal static class SharpFlareJson
                 {
                     string? k = null;
                     string? v = null;
-                    if (reader.Read() && reader.TokenType == JsonTokenType.String) k = reader.GetString();
-                    if (reader.Read() && reader.TokenType == JsonTokenType.String) v = reader.GetString();
-                    while (reader.Read() && reader.TokenType != JsonTokenType.EndArray) { }
+                    var index = 0;
+                    while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+                    {
+                        if (reader.TokenType == JsonTokenType.String)
+                        {
+                            if (index == 0) k = reader.GetString();
+                            else if (index == 1) v = reader.GetString();
+                        }
+                        else
+                        {
+                            reader.Skip();
+                        }
+                        index++;
+                    }
                     if (k is not null && v is not null)
                     {
                         list.Add(new KeyValuePair<string, string>(k, v));

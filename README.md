@@ -142,9 +142,15 @@ All samples build with `dotnet build -c Release` and run locally in Cloudflare's
 
 ---
 
-## Running End-to-End Integration Tests
+## Running Tests
 
-SharpFlare includes an automated end-to-end test suite that runs all 6 sample architectures live inside Cloudflare's `workerd` runtime via Wrangler (no Cloudflare account required):
+Run the fast xUnit unit test suite (source generator, MSBuild SDK task, JSON helpers, and route matcher):
+
+```bash
+dotnet test tests/SharpFlare.Tests/SharpFlare.Tests.csproj -c Release
+```
+
+Run the end-to-end integration test suite across all 6 sample architectures live inside Cloudflare's `workerd` runtime via Wrangler (no Cloudflare account required):
 
 ```bash
 ./scripts/pack.sh

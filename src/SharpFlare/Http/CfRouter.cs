@@ -1,3 +1,4 @@
+using SharpFlare.Internal;
 using SharpFlare.Interop;
 
 namespace SharpFlare;
@@ -55,7 +56,7 @@ public sealed class CfRouter
 
     public CfRouter On(string? method, string pattern, CfRouteHandler handler)
     {
-        _routes.Add(new RouteEntry(method?.ToUpperInvariant(), SplitSegments(pattern), handler));
+        _routes.Add(new RouteEntry(method?.ToUpperInvariant(), CfRouteMatcher.SplitSegments(pattern), handler));
         return this;
     }
 
@@ -96,7 +97,7 @@ public sealed class CfRouter
     public async Task<CfResponse> RunAsync(CfRequest request, CfEnv env, CfExecutionContext ctx)
     {
         var method = request.Method.ToUpperInvariant();
-        var pathSegments = SplitSegments(request.Path);
+        var pathSegments = CfRouteMatcher.SplitSegments(request.Path);
 
         CfRouteHandler? matchedHandler = null;
         Dictionary<string, string>? matchedParams = null;
@@ -104,7 +105,7 @@ public sealed class CfRouter
 
         foreach (var route in _routes)
         {
-            if (TryMatch(route.Segments, pathSegments, out var parameters))
+            if (CfRouteMatcher.TryMatch(route.Segments, pathSegments, CfInterop.DecodeUriComponent, out var parameters))
             {
                 if (route.Method is null || string.Equals(route.Method, method, StringComparison.Ordinal))
                 {
@@ -145,61 +146,4 @@ public sealed class CfRouter
     }
 
     private static readonly Dictionary<string, string> EmptyParams = new(StringComparer.Ordinal);
-
-    private static string[] SplitSegments(string path)
-    {
-        var trimmed = path.Trim('/');
-        if (trimmed.Length == 0) return [];
-        return trimmed.Split('/', StringSplitOptions.RemoveEmptyEntries);
-    }
-
-    private static bool TryMatch(string[] patternSegments, string[] pathSegments, out Dictionary<string, string> parameters)
-    {
-        parameters = new Dictionary<string, string>(StringComparer.Ordinal);
-
-        for (var i = 0; i < patternSegments.Length; i++)
-        {
-            var seg = patternSegments[i];
-            if (seg.StartsWith('*'))
-            {
-                var paramName = seg.Length > 1 ? seg[1..] : "wildcard";
-                var remainder = i < pathSegments.Length
-                    ? string.Join('/', DecodeSegments(pathSegments, i))
-                    : string.Empty;
-                parameters[paramName] = remainder;
-                return true;
-            }
-
-            if (i >= pathSegments.Length) return false;
-
-            if (seg.StartsWith(':') && seg.Length > 1)
-            {
-                parameters[seg[1..]] = DecodeSegment(pathSegments[i]);
-            }
-            else if (seg.StartsWith('{') && seg.EndsWith('}') && seg.Length > 2)
-            {
-                parameters[seg[1..^1]] = DecodeSegment(pathSegments[i]);
-            }
-            else if (!string.Equals(seg, pathSegments[i], StringComparison.Ordinal))
-            {
-                return false;
-            }
-        }
-
-        return patternSegments.Length == pathSegments.Length;
-    }
-
-    private static string DecodeSegment(string segment)
-        => segment.Contains('%') ? CfInterop.DecodeUriComponent(segment) : segment;
-
-    private static string[] DecodeSegments(string[] segments, int startIndex)
-    {
-        var count = segments.Length - startIndex;
-        var decoded = new string[count];
-        for (var j = 0; j < count; j++)
-        {
-            decoded[j] = DecodeSegment(segments[startIndex + j]);
-        }
-        return decoded;
-    }
 }

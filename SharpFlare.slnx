@@ -14,4 +14,7 @@
     <Project Path="samples/ServiceBindingsWorker/BackendWorker/BackendWorker.csproj" />
     <Project Path="samples/ServiceBindingsWorker/FrontendWorker/FrontendWorker.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SharpFlare.Tests/SharpFlare.Tests.csproj" />
+  </Folder>
 </Solution>

@@ -56,6 +56,13 @@ jobs:
       with:
         node-version: '22'
 
+    - name: Run unit tests
+      shell: bash
+      run: |
+        set -euo pipefail
+        mkdir -p artifacts/packages
+        dotnet test tests/SharpFlare.Tests/SharpFlare.Tests.csproj -c Release
+
     - name: Pack SharpFlare packages
       shell: bash
       run: |

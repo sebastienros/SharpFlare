@@ -9,9 +9,15 @@ using SharpFlare.Interop;
 namespace SharpFlare.Testing;
 
 /// <summary>
-/// In-memory Durable Object state and storage test double backing <see cref="CfDurableObjectState"/>
-/// and <see cref="CfDurableObjectStorage"/>.
+/// In-memory test double for Cloudflare Durable Objects <c>DurableObjectState</c> (<see cref="CfDurableObjectState"/>),
+/// <c>DurableObjectStorage</c> (<see cref="CfDurableObjectStorage"/>), and SQLite-backed <c>SqlStorage</c> (<see cref="CfDurableObjectSqlStorage"/>).
 /// </summary>
+/// <remarks>
+/// Simulates per-object key-value storage, alarm scheduling (<see cref="ScheduledAlarm"/>),
+/// Hibernatable WebSocket tracking (<see cref="CfDurableObjectState.AcceptWebSocket"/> / <see cref="CfDurableObjectState.GetWebSockets"/>),
+/// <see cref="CfDurableObjectState.WaitUntil"/> task recording, and programmable SQLite <c>storage.sql.exec()</c> rules
+/// for desktop .NET unit tests.
+/// </remarks>
 public sealed class FakeCfDurableObjectState
 {
     private sealed record SqlRule(Func<string, IReadOnlyList<object?>, bool> Predicate, Func<string, IReadOnlyList<object?>, FakeD1Response> Handler);
@@ -22,22 +28,60 @@ public sealed class FakeCfDurableObjectState
     private readonly List<Task> _waitUntilTasks = [];
     private readonly List<(CfWebSocket Socket, string[] Tags)> _webSockets = [];
 
+    /// <summary>
+    /// Gets the 64-character hexadecimal Durable Object identifier exposed by <see cref="CfDurableObjectId.ToString"/> (<c>state.id.toString()</c>).
+    /// </summary>
     public string HexId { get; }
+
+    /// <summary>
+    /// Gets the optional name used to derive this Durable Object's ID via <see cref="CfDurableObjectNamespace.IdFromName"/>,
+    /// exposed by <see cref="CfDurableObjectId.Name"/> (<c>state.id.name</c>).
+    /// </summary>
     public string? Name { get; }
+
+    /// <summary>
+    /// Gets the currently scheduled alarm timestamp for this Durable Object, or <see langword="null"/> if no alarm is set.
+    /// </summary>
+    /// <remarks>
+    /// Updated by <see cref="CfDurableObjectStorage.SetAlarmAsync"/>, <see cref="CfDurableObjectStorage.SetAlarmAfterAsync"/>,
+    /// and <see cref="CfDurableObjectStorage.DeleteAlarmAsync"/>, and read by <see cref="CfDurableObjectStorage.GetAlarmAsync"/>.
+    /// </remarks>
     public DateTimeOffset? ScheduledAlarm { get; private set; }
+
+    /// <summary>
+    /// Gets or sets the synthetic SQLite database size in bytes returned by <see cref="CfDurableObjectSqlStorage.DatabaseSize"/> (<c>storage.sql.databaseSize</c>).
+    /// </summary>
     public long DatabaseSize { get; set; }
 
+    /// <summary>
+    /// Gets a thread-safe snapshot of all SQL statements and bound parameters executed through <see cref="CfDurableObjectSqlStorage"/> (<c>storage.sql.exec()</c>).
+    /// </summary>
     public IReadOnlyList<FakeD1ExecutedStatement> ExecutedSql
     {
         get { lock (_executedSql) { return [.. _executedSql]; } }
     }
 
+    /// <summary>
+    /// Initializes a new instance of <see cref="FakeCfDurableObjectState"/>.
+    /// </summary>
+    /// <param name="hexId">The hexadecimal Durable Object identifier (typically 64 lowercase hex characters).</param>
+    /// <param name="name">The optional name used when the Durable Object was addressed via <c>idFromName()</c>.</param>
     public FakeCfDurableObjectState(string hexId, string? name = null)
     {
         HexId = hexId;
         Name = name;
     }
 
+    /// <summary>
+    /// Registers a programmable response rule for SQL statements executed via <see cref="CfDurableObjectSqlStorage.Exec"/> (<c>storage.sql.exec()</c>).
+    /// </summary>
+    /// <param name="predicate">A predicate receiving the SQL text and decoded bound parameters that returns <see langword="true"/> when this rule should handle the query.</param>
+    /// <param name="handler">A callback producing the <see cref="FakeD1Response"/> (rows and change counts) returned as a <see cref="CfDurableObjectSqlResult"/>.</param>
+    /// <returns>This <see cref="FakeCfDurableObjectState"/> instance for fluent chaining.</returns>
+    /// <remarks>
+    /// Rules are evaluated in reverse registration order so that more recently registered rules override earlier ones.
+    /// If no rule matches, an empty <see cref="FakeD1Response"/> is returned.
+    /// </remarks>
     public FakeCfDurableObjectState OnSqlExec(
         Func<string, IReadOnlyList<object?>, bool> predicate,
         Func<string, IReadOnlyList<object?>, FakeD1Response> handler)
@@ -46,6 +90,12 @@ public sealed class FakeCfDurableObjectState
         return this;
     }
 
+    /// <summary>
+    /// Registers a programmable response rule for <see cref="CfDurableObjectSqlStorage.Exec"/> statements whose SQL text contains <paramref name="sqlContains"/> (case-insensitive).
+    /// </summary>
+    /// <param name="sqlContains">A substring matched case-insensitively against the executed SQL statement.</param>
+    /// <param name="handler">A callback receiving the SQL text and decoded bound parameters and returning a <see cref="FakeD1Response"/>.</param>
+    /// <returns>This <see cref="FakeCfDurableObjectState"/> instance for fluent chaining.</returns>
     public FakeCfDurableObjectState OnSqlExec(string sqlContains, Func<string, IReadOnlyList<object?>, FakeD1Response> handler)
         => OnSqlExec((sql, _) => sql.Contains(sqlContains, StringComparison.OrdinalIgnoreCase), handler);
 
@@ -185,6 +235,10 @@ public sealed class FakeCfDurableObjectState
         return Encoding.UTF8.GetString(buf.WrittenSpan);
     }
 
+    /// <summary>
+    /// Creates a <see cref="CfDurableObjectState"/> runtime wrapper backed by this in-memory test state.
+    /// </summary>
+    /// <returns>A <see cref="CfDurableObjectState"/> backed by this <see cref="FakeCfDurableObjectState"/>.</returns>
     public CfDurableObjectState Build() => new(new DesktopJsHandle(this));
 }
 
@@ -213,9 +267,15 @@ internal sealed class DesktopDoStubState
 }
 
 /// <summary>
-/// In-memory test double for <see cref="CfDurableObjectNamespace"/> that instantiates and dispatches
-/// to real C# <see cref="DurableObjectBase"/> subclasses on desktop .NET tests.
+/// In-memory test double for Cloudflare Workers <c>DurableObjectNamespace</c> (<see cref="CfDurableObjectNamespace"/>)
+/// that instantiates and dispatches to real C# <see cref="DurableObjectBase"/> subclasses in desktop .NET unit tests.
 /// </summary>
+/// <remarks>
+/// Mirrors <see cref="CfDurableObjectNamespace.IdFromName"/> (using a deterministic SHA-256 hex ID),
+/// <see cref="CfDurableObjectNamespace.IdFromString"/>, <see cref="CfDurableObjectNamespace.NewUniqueId"/>,
+/// stub <c>fetch()</c> dispatch (<see cref="CfDurableObjectStub.FetchAsync(CfRequest)"/>), and alarm invocation (<see cref="TriggerAlarmAsync"/>).
+/// Each unique hex ID maps to a single cached <see cref="DurableObjectBase"/> instance and its associated <see cref="FakeCfDurableObjectState"/>.
+/// </remarks>
 public sealed class FakeCfDurableObjectNamespace
 {
     private sealed record Entry(DurableObjectBase Instance, FakeCfDurableObjectState State);
@@ -225,6 +285,13 @@ public sealed class FakeCfDurableObjectNamespace
     private readonly ConcurrentDictionary<string, Entry> _instances = new(StringComparer.Ordinal);
     private readonly Action<FakeCfDurableObjectState>? _configureState;
 
+    /// <summary>
+    /// Initializes a new instance of <see cref="FakeCfDurableObjectNamespace"/> using a custom factory delegate.
+    /// </summary>
+    /// <param name="factory">A factory delegate invoked lazily to instantiate a <see cref="DurableObjectBase"/> for each unique Durable Object ID.</param>
+    /// <param name="env">Optional <see cref="FakeCfEnv"/> passed to each Durable Object's environment; defaults to an empty <see cref="FakeCfEnv"/> when omitted.</param>
+    /// <param name="configureState">Optional callback invoked on each newly created <see cref="FakeCfDurableObjectState"/> before initializing the Durable Object (for example, to register SQL rules or seed storage).</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="factory"/> is <see langword="null"/>.</exception>
     public FakeCfDurableObjectNamespace(
         Func<DurableObjectBase> factory,
         FakeCfEnv? env = null,
@@ -235,6 +302,13 @@ public sealed class FakeCfDurableObjectNamespace
         _configureState = configureState;
     }
 
+    /// <summary>
+    /// Creates a <see cref="FakeCfDurableObjectNamespace"/> for a <see cref="DurableObjectBase"/> subclass with a public parameterless constructor.
+    /// </summary>
+    /// <typeparam name="T">The <see cref="DurableObjectBase"/> implementation type to instantiate.</typeparam>
+    /// <param name="env">Optional <see cref="FakeCfEnv"/> passed to each Durable Object instance.</param>
+    /// <param name="configureState">Optional callback invoked on each newly created <see cref="FakeCfDurableObjectState"/> before initializing the Durable Object.</param>
+    /// <returns>A new <see cref="FakeCfDurableObjectNamespace"/> that creates <typeparamref name="T"/> instances on demand.</returns>
     public static FakeCfDurableObjectNamespace For<T>(
         FakeCfEnv? env = null,
         Action<FakeCfDurableObjectState>? configureState = null)
@@ -251,18 +325,33 @@ public sealed class FakeCfDurableObjectNamespace
 
     internal DesktopDoIdState NewUniqueId() => new(Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N"), null);
 
+    /// <summary>
+    /// Gets or creates the <see cref="FakeCfDurableObjectState"/> associated with the Durable Object identified by <paramref name="name"/>.
+    /// </summary>
+    /// <param name="name">The logical Durable Object name (as passed to <see cref="CfDurableObjectNamespace.IdFromName"/> or <see cref="CfDurableObjectNamespace.GetByName"/>).</param>
+    /// <returns>The backing <see cref="FakeCfDurableObjectState"/> for inspecting storage, alarms, or executed SQL.</returns>
     public FakeCfDurableObjectState GetOrCreateStateByName(string name)
     {
         var id = IdFromName(name);
         return GetOrCreateEntry(id).State;
     }
 
+    /// <summary>
+    /// Gets or creates the live <see cref="DurableObjectBase"/> instance identified by <paramref name="name"/>.
+    /// </summary>
+    /// <param name="name">The logical Durable Object name (as passed to <see cref="CfDurableObjectNamespace.IdFromName"/> or <see cref="CfDurableObjectNamespace.GetByName"/>).</param>
+    /// <returns>The initialized <see cref="DurableObjectBase"/> instance for <paramref name="name"/>.</returns>
     public DurableObjectBase GetInstanceByName(string name)
     {
         var id = IdFromName(name);
         return GetOrCreateEntry(id).Instance;
     }
 
+    /// <summary>
+    /// Simulates Cloudflare Workers Durable Object alarm delivery by invoking <see cref="DurableObjectBase.AlarmAsync"/> on the named instance.
+    /// </summary>
+    /// <param name="name">The logical Durable Object name whose alarm handler should run.</param>
+    /// <returns>A task representing the asynchronous execution of <see cref="DurableObjectBase.AlarmAsync"/>.</returns>
     public Task TriggerAlarmAsync(string name) => GetInstanceByName(name).AlarmAsync();
 
     internal Task<CfResponse> DispatchFetchAsync(DesktopDoIdState id, CfRequest request)
@@ -278,6 +367,10 @@ public sealed class FakeCfDurableObjectNamespace
             return new Entry(instance, state);
         });
 
+    /// <summary>
+    /// Creates a <see cref="CfDurableObjectNamespace"/> runtime wrapper backed by this in-memory test namespace.
+    /// </summary>
+    /// <returns>A <see cref="CfDurableObjectNamespace"/> backed by this <see cref="FakeCfDurableObjectNamespace"/>.</returns>
     public CfDurableObjectNamespace Build() => new(new DesktopJsHandle(this));
 }
 #endif

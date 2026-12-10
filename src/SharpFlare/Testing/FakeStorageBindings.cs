@@ -10,22 +10,48 @@ using SharpFlare.Interop;
 namespace SharpFlare.Testing;
 
 /// <summary>
-/// In-memory test double for Cloudflare Workers KV (<see cref="CfKvNamespace"/>).
+/// In-memory test double for Cloudflare Workers KV (<c>KVNamespace</c> / <see cref="CfKvNamespace"/>).
 /// </summary>
+/// <remarks>
+/// Simulates <see cref="CfKvNamespace.GetTextAsync"/>, <see cref="CfKvNamespace.GetBytesAsync"/>,
+/// <see cref="CfKvNamespace.GetWithMetadataAsync"/>, <see cref="CfKvNamespace.PutAsync(string, string, CfKvPutOptions)"/>,
+/// <see cref="CfKvNamespace.DeleteAsync"/>, and cursor-paginated <see cref="CfKvNamespace.ListAsync"/> in desktop .NET unit tests.
+/// Direct test helpers (<see cref="PutText"/>, <see cref="PutBytes"/>, <see cref="GetTextAsync"/>, <see cref="GetBytesAsync"/>,
+/// <see cref="Delete"/>, <see cref="ContainsKey"/>, and <see cref="Count"/>) allow seeding state and asserting outcomes without going through the binding wrapper.
+/// </remarks>
 public sealed class FakeCfKvNamespace
 {
     private sealed record Entry(byte[] Bytes, string? Text, bool IsText, long? Expiration, string? MetadataJson);
     private readonly ConcurrentDictionary<string, Entry> _entries = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// Gets the number of keys currently stored in this in-memory KV namespace.
+    /// </summary>
     public int Count => _entries.Count;
+
+    /// <summary>
+    /// Determines whether the specified <paramref name="key"/> exists in this in-memory KV namespace.
+    /// </summary>
+    /// <param name="key">The KV key name to check.</param>
+    /// <returns><see langword="true"/> if <paramref name="key"/> is present; otherwise, <see langword="false"/>.</returns>
     public bool ContainsKey(string key) => _entries.ContainsKey(key);
 
+    /// <summary>
+    /// Retrieves the UTF-8 text value stored under <paramref name="key"/>, mirroring <see cref="CfKvNamespace.GetTextAsync"/> (<c>kv.get(key, "text")</c>).
+    /// </summary>
+    /// <param name="key">The KV key name to look up.</param>
+    /// <returns>The stored string value (decoded as UTF-8 if written as bytes), or <see langword="null"/> if <paramref name="key"/> does not exist.</returns>
     public Task<string?> GetTextAsync(string key)
     {
         if (!_entries.TryGetValue(key, out var e)) return Task.FromResult<string?>(null);
         return Task.FromResult<string?>(e.IsText ? e.Text : Encoding.UTF8.GetString(e.Bytes));
     }
 
+    /// <summary>
+    /// Retrieves the raw byte array stored under <paramref name="key"/>, mirroring <see cref="CfKvNamespace.GetBytesAsync"/> (<c>kv.get(key, "arrayBuffer")</c>).
+    /// </summary>
+    /// <param name="key">The KV key name to look up.</param>
+    /// <returns>The stored byte array, or <see langword="null"/> if <paramref name="key"/> does not exist.</returns>
     public Task<byte[]?> GetBytesAsync(string key)
         => Task.FromResult(_entries.TryGetValue(key, out var e) ? e.Bytes : null);
 
@@ -39,6 +65,14 @@ public sealed class FakeCfKvNamespace
         return $"{{\"value\":{SharpFlareJson.WriteString(val ?? string.Empty)},\"metadata\":{e.MetadataJson ?? "null"}}}";
     }
 
+    /// <summary>
+    /// Stores or overwrites a UTF-8 text value under <paramref name="key"/> with optional expiration and JSON metadata.
+    /// </summary>
+    /// <param name="key">The KV key name.</param>
+    /// <param name="value">The text value to store.</param>
+    /// <param name="expiration">Optional absolute expiration timestamp in Unix epoch seconds (takes precedence over <paramref name="expirationTtl"/>).</param>
+    /// <param name="expirationTtl">Optional relative time-to-live in seconds from <see cref="DateTimeOffset.UtcNow"/>.</param>
+    /// <param name="metadataJson">Optional raw JSON string stored as the key's Workers KV metadata.</param>
     public void PutText(string key, string value, int? expiration = null, int? expirationTtl = null, string? metadataJson = null)
     {
         long? exp = expiration.HasValue
@@ -47,6 +81,14 @@ public sealed class FakeCfKvNamespace
         _entries[key] = new Entry(Encoding.UTF8.GetBytes(value), value, true, exp, metadataJson);
     }
 
+    /// <summary>
+    /// Stores or overwrites a raw binary value under <paramref name="key"/> with optional expiration and JSON metadata.
+    /// </summary>
+    /// <param name="key">The KV key name.</param>
+    /// <param name="value">The binary payload to store.</param>
+    /// <param name="expiration">Optional absolute expiration timestamp in Unix epoch seconds (takes precedence over <paramref name="expirationTtl"/>).</param>
+    /// <param name="expirationTtl">Optional relative time-to-live in seconds from <see cref="DateTimeOffset.UtcNow"/>.</param>
+    /// <param name="metadataJson">Optional raw JSON string stored as the key's Workers KV metadata.</param>
     public void PutBytes(string key, byte[] value, int? expiration = null, int? expirationTtl = null, string? metadataJson = null)
     {
         long? exp = expiration.HasValue
@@ -55,6 +97,10 @@ public sealed class FakeCfKvNamespace
         _entries[key] = new Entry(value, null, false, exp, metadataJson);
     }
 
+    /// <summary>
+    /// Removes <paramref name="key"/> from the in-memory KV namespace if present, mirroring <see cref="CfKvNamespace.DeleteAsync"/> (<c>kv.delete(key)</c>).
+    /// </summary>
+    /// <param name="key">The KV key name to delete.</param>
     public void Delete(string key) => _entries.TryRemove(key, out _);
 
     internal string ListJson(string? prefix, int? limit, string? cursor)
@@ -100,13 +146,24 @@ public sealed class FakeCfKvNamespace
         return Encoding.UTF8.GetString(buf.WrittenSpan);
     }
 
+    /// <summary>
+    /// Creates a <see cref="CfKvNamespace"/> runtime wrapper backed by this in-memory KV store.
+    /// </summary>
+    /// <returns>A <see cref="CfKvNamespace"/> backed by this <see cref="FakeCfKvNamespace"/>.</returns>
     public CfKvNamespace Build() => new(new DesktopJsHandle(this));
 }
 
 /// <summary>
-/// In-memory test double for Cloudflare R2 (<see cref="CfR2Bucket"/>).
-/// Supports byte ranges, conditional <c>onlyIf</c> checks, HTTP/custom metadata, and delimiter listing.
+/// In-memory test double for Cloudflare R2 Object Storage (<c>R2Bucket</c> / <see cref="CfR2Bucket"/>).
 /// </summary>
+/// <remarks>
+/// Simulates <see cref="CfR2Bucket.GetAsync"/>, <see cref="CfR2Bucket.HeadAsync"/>,
+/// <see cref="CfR2Bucket.PutAsync(string, byte[], CfR2PutOptions)"/>, <see cref="CfR2Bucket.DeleteAsync"/>,
+/// and <see cref="CfR2Bucket.ListAsync"/> in desktop .NET unit tests, including byte range slicing
+/// (<c>offset</c>, <c>length</c>, <c>suffix</c>), conditional <c>onlyIf</c> checks (<c>etagMatches</c>, <c>etagDoesNotMatch</c>,
+/// <c>uploadedBefore</c>, <c>uploadedAfter</c>), SHA-256-derived ETags, HTTP <c>Content-Type</c> and custom metadata,
+/// and cursor/delimiter-based listing.
+/// </remarks>
 public sealed class FakeCfR2Bucket
 {
     internal sealed class StoredObject
@@ -135,7 +192,16 @@ public sealed class FakeCfR2Bucket
 
     private readonly ConcurrentDictionary<string, StoredObject> _objects = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// Gets the number of objects currently stored in this in-memory R2 bucket.
+    /// </summary>
     public int Count => _objects.Count;
+
+    /// <summary>
+    /// Determines whether an object with the specified <paramref name="key"/> exists in this bucket.
+    /// </summary>
+    /// <param name="key">The object key to check.</param>
+    /// <returns><see langword="true"/> if an object with <paramref name="key"/> is stored; otherwise, <see langword="false"/>.</returns>
     public bool ContainsKey(string key) => _objects.ContainsKey(key);
 
     internal ObjectView? Get(string key, string? optionsJson)
@@ -198,6 +264,10 @@ public sealed class FakeCfR2Bucket
         return new ObjectView(stored, null);
     }
 
+    /// <summary>
+    /// Removes one or more objects by key from the in-memory R2 bucket, mirroring <see cref="CfR2Bucket.DeleteAsync"/> (<c>bucket.delete()</c>).
+    /// </summary>
+    /// <param name="keys">The object keys to delete. Missing keys are silently ignored.</param>
     public void Delete(params string[] keys)
     {
         foreach (var k in keys) _objects.TryRemove(k, out _);
@@ -331,25 +401,75 @@ public sealed class FakeCfR2Bucket
         return bytes.AsSpan(offset, length).ToArray();
     }
 
+    /// <summary>
+    /// Creates a <see cref="CfR2Bucket"/> runtime wrapper backed by this in-memory test bucket.
+    /// </summary>
+    /// <returns>A <see cref="CfR2Bucket"/> backed by this <see cref="FakeCfR2Bucket"/>.</returns>
     public CfR2Bucket Build() => new(new DesktopJsHandle(this));
 }
 
+/// <summary>
+/// Represents a SQL statement and its bound parameters recorded during execution against <see cref="FakeCfD1Database"/>
+/// or <see cref="FakeCfDurableObjectState"/>.
+/// </summary>
+/// <param name="Sql">The SQL query or DDL text that was executed.</param>
+/// <param name="ParametersJson">The raw JSON array representation of the bound parameters passed across the interop boundary.</param>
+/// <param name="Parameters">The decoded CLR parameter values (strings, booleans, <see cref="long"/> / <see cref="double"/> numbers, <see cref="byte"/> arrays, or <see langword="null"/>).</param>
 public sealed record FakeD1ExecutedStatement(string Sql, string ParametersJson, IReadOnlyList<object?> Parameters);
 
+/// <summary>
+/// Represents a synthetic SQL execution response returned by query handlers registered on <see cref="FakeCfD1Database"/>
+/// or <see cref="FakeCfDurableObjectState"/>.
+/// </summary>
+/// <remarks>
+/// Maps to the Cloudflare D1 <c>D1Result</c> / <c>D1Meta</c> structure (<see cref="CfD1Result"/> and <see cref="CfD1Meta"/>)
+/// and to Durable Object SQLite <see cref="CfDurableObjectSqlResult"/> metadata (<c>rowsRead</c> and <c>rowsWritten</c>).
+/// </remarks>
 public sealed class FakeD1Response
 {
+    /// <summary>
+    /// Gets or initializes a value indicating whether the statement succeeded, corresponding to <see cref="CfD1Result.Success"/> (<c>result.success</c>).
+    /// Defaults to <see langword="true"/>.
+    /// </summary>
     public bool Success { get; init; } = true;
+
+    /// <summary>
+    /// Gets or initializes an optional error message when <see cref="Success"/> is <see langword="false"/>, corresponding to <see cref="CfD1Result.Error"/> (<c>result.error</c>).
+    /// </summary>
     public string? Error { get; init; }
+
+    /// <summary>
+    /// Gets or initializes the last inserted SQLite row ID, corresponding to <see cref="CfD1Meta.LastRowId"/> (<c>result.meta.last_row_id</c>).
+    /// </summary>
     public long LastRowId { get; init; }
+
+    /// <summary>
+    /// Gets or initializes the number of rows modified by the statement, corresponding to <see cref="CfD1Meta.Changes"/> (<c>result.meta.changes</c>),
+    /// <see cref="CfD1Meta.RowsWritten"/> (<c>result.meta.rows_written</c>), and <see cref="CfDurableObjectSqlResult.RowsWritten"/>.
+    /// </summary>
     public long Changes { get; init; }
+
+    /// <summary>
+    /// Gets or initializes a value indicating whether the statement altered the database, corresponding to <see cref="CfD1Meta.ChangedDb"/> (<c>result.meta.changed_db</c>).
+    /// </summary>
     public bool ChangedDb { get; init; }
+
+    /// <summary>
+    /// Gets or initializes the result rows returned by the query, where each dictionary maps column names to cell values.
+    /// Exposed through <see cref="CfD1Result.Results"/> (or <see cref="CfDurableObjectSqlResult.Rows"/>).
+    /// </summary>
     public IReadOnlyList<IReadOnlyDictionary<string, object?>> Rows { get; init; } = [];
 }
 
 /// <summary>
-/// Programmable in-memory test double for Cloudflare D1 (<see cref="CfD1Database"/>).
-/// Captures all executed SQL statements and bound parameters for verification.
+/// Programmable in-memory test double for Cloudflare D1 (<c>D1Database</c> / <see cref="CfD1Database"/> and <see cref="CfD1PreparedStatement"/>).
 /// </summary>
+/// <remarks>
+/// Captures all SQL statements executed through <see cref="CfD1Database.Prepare"/>, <see cref="CfD1Database.BatchAsync"/>,
+/// and <see cref="CfD1Database.ExecAsync"/> in <see cref="ExecutedStatements"/>, and matches queries against programmable
+/// <see cref="OnQuery(Func{string, IReadOnlyList{object}, bool}, Func{string, IReadOnlyList{object}, FakeD1Response})"/>
+/// and <see cref="OnRows"/> rules evaluated in reverse registration order (most recently registered matching rule wins).
+/// </remarks>
 public sealed class FakeCfD1Database
 {
     internal sealed class StatementState
@@ -373,11 +493,24 @@ public sealed class FakeCfD1Database
     private readonly List<FakeD1ExecutedStatement> _executed = [];
     private readonly List<QueryRule> _rules = [];
 
+    /// <summary>
+    /// Gets a thread-safe snapshot of all SQL statements and bound parameters executed against this database.
+    /// </summary>
     public IReadOnlyList<FakeD1ExecutedStatement> ExecutedStatements
     {
         get { lock (_executed) { return [.. _executed]; } }
     }
 
+    /// <summary>
+    /// Registers a programmable query rule evaluated whenever a prepared statement is executed via <see cref="CfD1PreparedStatement"/>.
+    /// </summary>
+    /// <param name="predicate">A predicate receiving the SQL text and decoded bound parameters that returns <see langword="true"/> when this rule matches.</param>
+    /// <param name="handler">A callback producing the <see cref="FakeD1Response"/> returned for matching statements.</param>
+    /// <returns>This <see cref="FakeCfD1Database"/> instance for fluent chaining.</returns>
+    /// <remarks>
+    /// Rules are evaluated in reverse registration order so later rules can override earlier defaults.
+    /// If no rule matches, an empty successful <see cref="FakeD1Response"/> is returned.
+    /// </remarks>
     public FakeCfD1Database OnQuery(
         Func<string, IReadOnlyList<object?>, bool> predicate,
         Func<string, IReadOnlyList<object?>, FakeD1Response> handler)
@@ -386,9 +519,21 @@ public sealed class FakeCfD1Database
         return this;
     }
 
+    /// <summary>
+    /// Registers a programmable query rule that matches when the executed SQL contains <paramref name="sqlContains"/> (case-insensitive).
+    /// </summary>
+    /// <param name="sqlContains">A substring matched case-insensitively against the executed SQL text.</param>
+    /// <param name="handler">A callback receiving the SQL text and decoded bound parameters and returning a <see cref="FakeD1Response"/>.</param>
+    /// <returns>This <see cref="FakeCfD1Database"/> instance for fluent chaining.</returns>
     public FakeCfD1Database OnQuery(string sqlContains, Func<string, IReadOnlyList<object?>, FakeD1Response> handler)
         => OnQuery((sql, _) => sql.Contains(sqlContains, StringComparison.OrdinalIgnoreCase), handler);
 
+    /// <summary>
+    /// Registers a convenience rule that returns the specified <paramref name="rows"/> whenever the executed SQL contains <paramref name="sqlContains"/> (case-insensitive).
+    /// </summary>
+    /// <param name="sqlContains">A substring matched case-insensitively against the executed SQL text.</param>
+    /// <param name="rows">The rows to return in the <see cref="FakeD1Response"/>.</param>
+    /// <returns>This <see cref="FakeCfD1Database"/> instance for fluent chaining.</returns>
     public FakeCfD1Database OnRows(string sqlContains, params IReadOnlyDictionary<string, object?>[] rows)
         => OnQuery(sqlContains, (_, _) => new FakeD1Response { Rows = rows });
 
@@ -559,26 +704,92 @@ public sealed class FakeCfD1Database
         }
     }
 
+    /// <summary>
+    /// Creates a <see cref="CfD1Database"/> runtime wrapper backed by this in-memory test database.
+    /// </summary>
+    /// <returns>A <see cref="CfD1Database"/> backed by this <see cref="FakeCfD1Database"/>.</returns>
     public CfD1Database Build() => new(new DesktopJsHandle(this));
 }
 
+/// <summary>
+/// Represents a message captured by <see cref="FakeCfQueue"/> when sent through a Cloudflare Queues producer binding (<see cref="CfQueue"/>).
+/// </summary>
+/// <param name="BodyText">The text or serialized JSON payload of the message, or <see langword="null"/> if sent as raw bytes.</param>
+/// <param name="BodyBytes">The raw binary payload of the message, or <see langword="null"/> if sent as text or JSON.</param>
+/// <param name="ContentType">The Cloudflare Queues content type (for example, <c>text</c>, <c>json</c>, or <c>bytes</c>).</param>
+/// <param name="DelaySeconds">The optional delivery delay in seconds specified via <c>delaySeconds</c>, or <see langword="null"/> for immediate delivery.</param>
+/// <remarks>
+/// Corresponds to a message enqueued via <see cref="CfQueue.SendTextAsync"/>, <see cref="CfQueue.SendJsonAsync(string, int?)"/>,
+/// <see cref="CfQueue.SendBytesAsync"/>, or <see cref="CfQueue.SendBatchAsync"/> (<c>queue.send()</c> / <c>queue.sendBatch()</c>).
+/// </remarks>
 public sealed record FakeQueueSentMessage(string? BodyText, byte[]? BodyBytes, string ContentType, int? DelaySeconds);
 
+/// <summary>
+/// Represents a synthetic incoming message in a Cloudflare Queues consumer batch (<see cref="CfMessageBatch"/>),
+/// backing <see cref="CfQueueMessage"/> in desktop unit tests.
+/// </summary>
+/// <remarks>
+/// Pass instances to <see cref="FakeCfQueue.CreateBatch"/> when testing <see cref="WorkerEntrypoint.QueueAsync"/> handlers,
+/// then inspect <see cref="Acked"/>, <see cref="Retried"/>, and <see cref="RetryDelaySeconds"/> after execution.
+/// </remarks>
 public sealed class FakeQueueIncomingMessage
 {
+    /// <summary>
+    /// Gets or initializes the unique message identifier exposed by <see cref="CfQueueMessage.Id"/> (<c>message.id</c>).
+    /// Defaults to a new 32-character hexadecimal GUID string.
+    /// </summary>
     public string Id { get; init; } = Guid.NewGuid().ToString("N");
+
+    /// <summary>
+    /// Gets or initializes the timestamp when the message was enqueued, exposed by <see cref="CfQueueMessage.Timestamp"/> (<c>message.timestamp</c>).
+    /// Defaults to <see cref="DateTimeOffset.UtcNow"/>.
+    /// </summary>
     public DateTimeOffset Timestamp { get; init; } = DateTimeOffset.UtcNow;
+
+    /// <summary>
+    /// Gets or initializes the 1-based delivery attempt count exposed by <see cref="CfQueueMessage.Attempts"/> (<c>message.attempts</c>).
+    /// Defaults to <c>1</c>.
+    /// </summary>
     public int Attempts { get; init; } = 1;
+
+    /// <summary>
+    /// Gets or initializes the optional text or JSON message body exposed by <see cref="CfQueueMessage.BodyText"/> (<c>message.body</c>).
+    /// </summary>
     public string? TextBody { get; init; }
+
+    /// <summary>
+    /// Gets or initializes the optional binary message body exposed by <see cref="CfQueueMessage.BodyBytes"/> (<c>message.body</c>).
+    /// </summary>
     public byte[]? BytesBody { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the message was acknowledged via <see cref="CfQueueMessage.Ack"/> (<c>message.ack()</c>)
+    /// or <see cref="CfMessageBatch.AckAll"/> (<c>batch.ackAll()</c>).
+    /// </summary>
     public bool Acked { get; internal set; }
+
+    /// <summary>
+    /// Gets a value indicating whether the message was marked for retry via <see cref="CfQueueMessage.Retry"/> (<c>message.retry()</c>)
+    /// or <see cref="CfMessageBatch.RetryAll"/> (<c>batch.retryAll()</c>).
+    /// </summary>
     public bool Retried { get; internal set; }
+
+    /// <summary>
+    /// Gets the optional retry delay in seconds passed to <see cref="CfQueueMessage.Retry"/> or <see cref="CfMessageBatch.RetryAll"/>,
+    /// or <see langword="null"/> if no delay was specified.
+    /// </summary>
     public int? RetryDelaySeconds { get; internal set; }
 }
 
 /// <summary>
-/// In-memory test double for Cloudflare Queues (<see cref="CfQueue"/> and <see cref="CfMessageBatch"/>).
+/// In-memory test double for Cloudflare Queues producers (<c>Queue</c> / <see cref="CfQueue"/>)
+/// and consumer message batches (<c>MessageBatch</c> / <see cref="CfMessageBatch"/>).
 /// </summary>
+/// <remarks>
+/// Captures all messages sent through <see cref="CfQueue"/> in <see cref="SentMessages"/> for verification,
+/// and provides <see cref="CreateBatch"/> to construct <see cref="CfMessageBatch"/> inputs for testing
+/// <see cref="WorkerEntrypoint.QueueAsync"/> consumers on desktop .NET.
+/// </remarks>
 public sealed class FakeCfQueue
 {
     internal sealed class BatchState
@@ -598,6 +809,9 @@ public sealed class FakeCfQueue
 
     private readonly List<FakeQueueSentMessage> _sent = [];
 
+    /// <summary>
+    /// Gets a thread-safe snapshot of all messages enqueued through <see cref="CfQueue"/>.
+    /// </summary>
     public IReadOnlyList<FakeQueueSentMessage> SentMessages
     {
         get { lock (_sent) { return [.. _sent]; } }
@@ -611,19 +825,38 @@ public sealed class FakeCfQueue
         }
     }
 
+    /// <summary>
+    /// Creates an in-memory <see cref="CfMessageBatch"/> mirroring a Cloudflare Queues consumer <c>MessageBatch</c>.
+    /// </summary>
+    /// <param name="queueName">The name of the Cloudflare Queue exposed by <see cref="CfMessageBatch.Queue"/> (<c>batch.queue</c>).</param>
+    /// <param name="messages">The synthetic incoming messages included in the batch.</param>
+    /// <returns>A <see cref="CfMessageBatch"/> backed by the supplied <see cref="FakeQueueIncomingMessage"/> instances.</returns>
     public static CfMessageBatch CreateBatch(string queueName, params FakeQueueIncomingMessage[] messages)
         => new(new DesktopJsHandle(new BatchState(queueName, messages)));
 
+    /// <summary>
+    /// Creates a <see cref="CfQueue"/> producer binding wrapper backed by this in-memory test queue.
+    /// </summary>
+    /// <returns>A <see cref="CfQueue"/> backed by this <see cref="FakeCfQueue"/>.</returns>
     public CfQueue Build() => new(new DesktopJsHandle(this));
 }
 
 /// <summary>
-/// In-memory cosine-similarity test double for Cloudflare Vectorize (<see cref="CfVectorizeIndex"/>).
+/// In-memory cosine-similarity test double for Cloudflare Vectorize (<c>VectorizeIndex</c> / <see cref="CfVectorizeIndex"/>).
 /// </summary>
+/// <remarks>
+/// Supports vector <see cref="CfVectorizeIndex.InsertAsync"/> (non-overwriting), <see cref="CfVectorizeIndex.UpsertAsync"/> (overwriting),
+/// <see cref="CfVectorizeIndex.GetByIdsAsync"/>, <see cref="CfVectorizeIndex.DeleteByIdsAsync"/>,
+/// and exact cosine-similarity <see cref="CfVectorizeIndex.QueryAsync"/> with namespace filtering, <c>topK</c>,
+/// <c>returnValues</c>, and <c>returnMetadata</c> options in desktop .NET unit tests.
+/// </remarks>
 public sealed class FakeCfVectorizeIndex
 {
     private readonly ConcurrentDictionary<string, CfVectorizeRecord> _vectors = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// Gets the number of vector records currently stored in this in-memory index.
+    /// </summary>
     public int Count => _vectors.Count;
 
     internal string Upsert(string vectorsJson, bool overwrite)
@@ -778,6 +1011,10 @@ public sealed class FakeCfVectorizeIndex
 
     private sealed record MutationDto(string mutationId, int count, List<string> ids);
 
+    /// <summary>
+    /// Creates a <see cref="CfVectorizeIndex"/> runtime wrapper backed by this in-memory test index.
+    /// </summary>
+    /// <returns>A <see cref="CfVectorizeIndex"/> backed by this <see cref="FakeCfVectorizeIndex"/>.</returns>
     public CfVectorizeIndex Build() => new(new DesktopJsHandle(this));
 }
 #endif

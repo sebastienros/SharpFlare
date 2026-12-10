@@ -750,6 +750,10 @@ kbd {
 .api-member > h3 { margin-top: 0 !important; }
 .api-member > h4 { margin: 14px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
 .api-type { font-family: var(--font-mono); font-size: 13px; font-weight: 400; color: var(--muted); }
+.api-summary { margin: 8px 0 14px; }
+.api-remarks { margin: 6px 0 14px; }
+.api-returns-type { margin: 4px 0 6px !important; }
+.api-returns-desc { margin: 0 0 14px; }
 .api-obsolete { padding: 8px 12px; border-left: 3px solid var(--caution); background: color-mix(in srgb, var(--caution) 8%, var(--surface)); border-radius: 6px; }
 .sidebar__group > summary a { color: inherit; text-decoration: none; }
 .sidebar__group > summary a:hover { color: var(--accent-ink); }

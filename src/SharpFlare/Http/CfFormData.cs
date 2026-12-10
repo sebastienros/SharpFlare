@@ -6,18 +6,37 @@ using SharpFlare.Interop;
 namespace SharpFlare;
 
 /// <summary>
-/// Represents an uploaded file inside a multipart <see cref="CfFormData"/> payload.
-/// Reads content lazily via <see cref="BodyStream"/>, <see cref="BytesAsync"/>, or <see cref="TextAsync"/>.
+/// Represents an uploaded <c>File</c> / <c>Blob</c> entry inside a multipart <see cref="CfFormData"/> payload.
 /// </summary>
+/// <remarks>
+/// File contents are read lazily via <see cref="BodyStream"/>, <see cref="BytesAsync"/>, or <see cref="TextAsync"/>
+/// without eagerly copying the file bytes into WebAssembly memory. Disposing the parent <see cref="CfFormData"/>
+/// disposes all associated <see cref="CfFormFile"/> instances.
+/// </remarks>
 public sealed class CfFormFile : IDisposable
 {
     private readonly HostHandle _blobHandle;
     private CfBodyStream? _bodyStream;
     private bool _disposed;
 
+    /// <summary>
+    /// Gets the multipart form field name associated with this uploaded file.
+    /// </summary>
     public string FieldName { get; }
+
+    /// <summary>
+    /// Gets the client-supplied file name (<c>File.name</c>, defaulting to <c>"blob"</c> if omitted).
+    /// </summary>
     public string FileName { get; }
+
+    /// <summary>
+    /// Gets the MIME media type of the uploaded file (<c>Blob.type</c>, defaulting to <c>"application/octet-stream"</c>).
+    /// </summary>
     public string ContentType { get; }
+
+    /// <summary>
+    /// Gets the size of the uploaded file in bytes (<c>Blob.size</c>).
+    /// </summary>
     public long Size { get; }
 
     internal CfFormFile(string fieldName, string fileName, string contentType, long size, HostHandle blobHandle)
@@ -29,12 +48,26 @@ public sealed class CfFormFile : IDisposable
         _blobHandle = blobHandle;
     }
 
+    /// <summary>
+    /// Gets a lazy streaming handle to the file contents, equivalent to <c>file.stream()</c>.
+    /// </summary>
     public CfBodyStream BodyStream => _bodyStream ??= new CfBodyStream(CfInterop.BlobGetStream(_blobHandle));
 
+    /// <summary>
+    /// Reads the entire uploaded file as a UTF-8 string, equivalent to <c>file.text()</c>.
+    /// </summary>
+    /// <returns>A task that resolves with the text contents of the file.</returns>
     public Task<string> TextAsync() => CfInterop.BlobTextAsync(_blobHandle);
 
+    /// <summary>
+    /// Reads the entire uploaded file into a byte array, equivalent to <c>file.arrayBuffer()</c>.
+    /// </summary>
+    /// <returns>A task that resolves with the raw bytes of the file.</returns>
     public Task<byte[]> BytesAsync() => CfInterop.BlobBytesAsync(_blobHandle);
 
+    /// <summary>
+    /// Releases the underlying JavaScript <c>Blob</c> handle and any opened <see cref="BodyStream"/>.
+    /// </summary>
     public void Dispose()
     {
         if (_disposed) return;
@@ -46,7 +79,7 @@ public sealed class CfFormFile : IDisposable
 
 /// <summary>
 /// Represents parsed <c>multipart/form-data</c> or <c>application/x-www-form-urlencoded</c> form data
-/// obtained via <see cref="CfRequest.FormDataAsync"/>.
+/// (corresponding to Fetch <c>FormData</c>) obtained via <see cref="CfRequest.FormDataAsync"/>.
 /// </summary>
 public sealed class CfFormData : IDisposable
 {
@@ -65,6 +98,9 @@ public sealed class CfFormData : IDisposable
         _allFiles = allFiles;
     }
 
+    /// <summary>
+    /// Gets a dictionary mapping each text form field name to all string values submitted under that name.
+    /// </summary>
     public IReadOnlyDictionary<string, IReadOnlyList<string>> Fields
     {
         get
@@ -78,17 +114,40 @@ public sealed class CfFormData : IDisposable
         }
     }
 
+    /// <summary>
+    /// Gets all uploaded <see cref="CfFormFile"/> entries contained in this form submission.
+    /// </summary>
     public IReadOnlyList<CfFormFile> Files => _allFiles;
 
+    /// <summary>
+    /// Returns the first string value associated with the specified text form field, or <see langword="null"/> if absent.
+    /// </summary>
+    /// <param name="name">The case-sensitive form field name.</param>
+    /// <returns>The first field value if present; otherwise, <see langword="null"/>.</returns>
     public string? GetField(string name)
         => _fields.TryGetValue(name, out var list) && list.Count > 0 ? list[0] : null;
 
+    /// <summary>
+    /// Returns all string values associated with the specified text form field.
+    /// </summary>
+    /// <param name="name">The case-sensitive form field name.</param>
+    /// <returns>A read-only list of field values, or an empty list if the field is absent.</returns>
     public IReadOnlyList<string> GetFields(string name)
         => _fields.TryGetValue(name, out var list) ? list : Array.Empty<string>();
 
+    /// <summary>
+    /// Returns the first uploaded file associated with the specified form field name, or <see langword="null"/> if absent.
+    /// </summary>
+    /// <param name="name">The case-sensitive form field name.</param>
+    /// <returns>The first <see cref="CfFormFile"/> if present; otherwise, <see langword="null"/>.</returns>
     public CfFormFile? GetFile(string name)
         => _files.TryGetValue(name, out var list) && list.Count > 0 ? list[0] : null;
 
+    /// <summary>
+    /// Returns all uploaded files associated with the specified form field name.
+    /// </summary>
+    /// <param name="name">The case-sensitive form field name.</param>
+    /// <returns>A read-only list of <see cref="CfFormFile"/> instances, or an empty list if none exist for <paramref name="name"/>.</returns>
     public IReadOnlyList<CfFormFile> GetFiles(string name)
         => _files.TryGetValue(name, out var list) ? list : Array.Empty<CfFormFile>();
 
@@ -157,6 +216,9 @@ public sealed class CfFormData : IDisposable
         return new CfFormData(fields, files, allFiles);
     }
 
+    /// <summary>
+    /// Disposes all <see cref="CfFormFile"/> instances owned by this <see cref="CfFormData"/>.
+    /// </summary>
     public void Dispose()
     {
         if (_disposed) return;

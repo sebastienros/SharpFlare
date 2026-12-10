@@ -12,7 +12,7 @@
 </div>
 {%- endif %}
 {%- if type.summary %}
-{{ type.summary | raw }}
+<div class="api-summary">{{ type.summary | raw }}</div>
 {%- endif %}
 <pre data-lang="csharp"><code class="language-csharp">{{ type.signature }}</code></pre>
 {%- if type.inheritance.size > 0 %}
@@ -32,7 +32,7 @@
 {%- endif %}
 {%- if type.remarks %}
 <h2>Remarks</h2>
-{{ type.remarks | raw }}
+<div class="api-remarks">{{ type.remarks | raw }}</div>
 {%- endif %}
 {%- if type.example %}
 <h2>Examples</h2>
@@ -62,7 +62,7 @@
   <p class="api-obsolete"><strong>Obsolete:</strong> {{ member.obsolete.message }}</p>
   {%- endif %}
   {%- if member.summary %}
-  {{ member.summary | raw }}
+  <div class="api-summary">{{ member.summary | raw }}</div>
   {%- endif %}
   <pre data-lang="csharp"><code class="language-csharp">{{ member.signature }}</code></pre>
   {%- if member.typeParameters.size > 0 %}
@@ -85,12 +85,12 @@
   {%- endif %}
   {%- if member.returns %}
   <h4>Returns</h4>
-  <p>{{ member.returns.type.html | raw }}</p>
-  {%- if member.returns.description %}{{ member.returns.description | raw }}{% endif %}
+  <p class="api-returns-type">{{ member.returns.type.html | raw }}</p>
+  {%- if member.returns.description %}<div class="api-returns-desc">{{ member.returns.description | raw }}</div>{% endif %}
   {%- endif %}
   {%- if member.valueDescription %}
   <h4>Property value</h4>
-  {{ member.valueDescription | raw }}
+  <div class="api-summary">{{ member.valueDescription | raw }}</div>
   {%- endif %}
   {%- if member.exceptions.size > 0 %}
   <h4>Exceptions</h4>
@@ -103,7 +103,7 @@
   {%- endif %}
   {%- if member.remarks %}
   <h4>Remarks</h4>
-  {{ member.remarks | raw }}
+  <div class="api-remarks">{{ member.remarks | raw }}</div>
   {%- endif %}
   {%- if member.example %}
   <h4>Example</h4>

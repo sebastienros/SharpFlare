@@ -5,6 +5,11 @@ namespace SharpFlare.Internal;
 /// </summary>
 internal static class CfRouteMatcher
 {
+    /// <summary>
+    /// Splits a URL path or route pattern into non-empty segments with leading and trailing slashes trimmed.
+    /// </summary>
+    /// <param name="path">The path or route pattern to split.</param>
+    /// <returns>An array of non-empty path segments, or an empty array for the root path.</returns>
     internal static string[] SplitSegments(string path)
     {
         var trimmed = path.Trim('/');
@@ -12,6 +17,14 @@ internal static class CfRouteMatcher
         return trimmed.Split('/', StringSplitOptions.RemoveEmptyEntries);
     }
 
+    /// <summary>
+    /// Attempts to match request path segments against route pattern segments, extracting decoded parameters.
+    /// </summary>
+    /// <param name="patternSegments">The pre-split route pattern segments (supporting literals, <c>:param</c>, <c>{param}</c>, and <c>*wildcard</c>).</param>
+    /// <param name="pathSegments">The pre-split incoming request path segments.</param>
+    /// <param name="decodeSegment">A function used to percent-decode captured path segments containing <c>%</c>.</param>
+    /// <param name="parameters">When this method returns <see langword="true"/>, contains the extracted route parameters.</param>
+    /// <returns><see langword="true"/> if <paramref name="pathSegments"/> matches <paramref name="patternSegments"/>; otherwise, <see langword="false"/>.</returns>
     internal static bool TryMatch(
         string[] patternSegments,
         string[] pathSegments,

@@ -7,61 +7,151 @@ using SharpFlare.Interop;
 namespace SharpFlare;
 
 /// <summary>
-/// Represents a structured console log entry captured by a Tail Worker.
+/// Represents a <c>TailLog</c> entry recording a console log call captured from a producer Worker by a Tail Worker.
 /// </summary>
 public sealed class CfTailLog
 {
+    /// <summary>
+    /// Gets the UTC timestamp when the console log entry was recorded (<c>log.timestamp</c>), or <see langword="null"/> if unavailable.
+    /// </summary>
     public DateTimeOffset? Timestamp { get; init; }
+
+    /// <summary>
+    /// Gets the console function severity level that was called (<c>log.level</c>), such as
+    /// <c>"debug"</c>, <c>"info"</c>, <c>"log"</c>, <c>"warn"</c>, or <c>"error"</c>.
+    /// </summary>
     public string? Level { get; init; }
+
+    /// <summary>
+    /// Gets the formatted log message produced from the arguments passed to the console function (<c>log.message</c>).
+    /// </summary>
     public string Message { get; init; } = string.Empty;
 }
 
 /// <summary>
-/// Represents an uncaught exception captured by a Tail Worker.
+/// Represents a <c>TailException</c> entry recording an unhandled exception that occurred during a producer Worker invocation.
 /// </summary>
 public sealed class CfTailException
 {
+    /// <summary>
+    /// Gets the UTC timestamp when the unhandled exception was thrown (<c>exception.timestamp</c>), or <see langword="null"/> if unavailable.
+    /// </summary>
     public DateTimeOffset? Timestamp { get; init; }
+
+    /// <summary>
+    /// Gets the error type name (<c>exception.name</c>, for example <c>"Error"</c> or <c>"TypeError"</c>).
+    /// </summary>
     public string? Name { get; init; }
+
+    /// <summary>
+    /// Gets the error description (<c>exception.message</c>).
+    /// </summary>
     public string? Message { get; init; }
+
+    /// <summary>
+    /// Gets the captured stack trace for the exception, if available.
+    /// </summary>
     public string? Stack { get; init; }
 }
 
 /// <summary>
-/// Summary of the HTTP request and response status attached to a fetch Tail Worker trace.
+/// Summarizes the HTTP request and response metadata (<c>FetchEventInfo</c>) attached to a fetch Tail Worker trace item.
 /// </summary>
 public sealed class CfTailRequestInfo
 {
+    /// <summary>
+    /// Gets the HTTP request method (for example, <c>"GET"</c> or <c>"POST"</c>).
+    /// </summary>
     public string? Method { get; init; }
+
+    /// <summary>
+    /// Gets the HTTP request URL. Sensitive hex or base64-like tokens in the URL are redacted by default by Cloudflare.
+    /// </summary>
     public string? Url { get; init; }
+
+    /// <summary>
+    /// Gets the HTTP response status code returned by the producer Worker, or <see langword="null"/> if no response was produced.
+    /// </summary>
     public int? Status { get; init; }
 }
 
 /// <summary>
-/// Represents a trace item delivered to a Cloudflare Tail Worker's <c>tail</c> handler.
+/// Represents a <c>TraceItem</c> (<c>TailItem</c>) delivered to a Cloudflare Tail Worker's
+/// <see cref="WorkerEntrypoint.TailAsync"/> handler for a single producer Worker invocation.
 /// </summary>
 public sealed class CfTailItem
 {
     private IReadOnlyList<CfTailLog>? _logs;
     private IReadOnlyList<CfTailException>? _exceptions;
 
+    /// <summary>
+    /// Gets the name of the producer Worker script (<c>event.scriptName</c>).
+    /// </summary>
     public string? ScriptName { get; init; }
+
+    /// <summary>
+    /// Gets the exit outcome of the producer Worker invocation (<c>event.outcome</c>).
+    /// </summary>
+    /// <remarks>
+    /// Standard Cloudflare Workers outcome values are:
+    /// <c>"unknown"</c> (not set), <c>"ok"</c> (succeeded), <c>"exception"</c> (unhandled exception, missing response, or internal error),
+    /// <c>"exceededCpu"</c> (exceeded CPU limits), <c>"exceededMemory"</c> (exceeded memory limits),
+    /// <c>"scriptNotFound"</c> (failed to retrieve script), <c>"canceled"</c> (canceled before completion, e.g. client disconnect),
+    /// and <c>"responseStreamDisconnected"</c> (response stream disconnected during deferred proxying).
+    /// Note that <see cref="Outcome"/> reflects script execution status and is distinct from the HTTP response status code.
+    /// </remarks>
     public string? Outcome { get; init; }
+
+    /// <summary>
+    /// Gets the UTC timestamp indicating when the triggering event occurred (<c>event.eventTimestamp</c>),
+    /// or <see langword="null"/> if not reported.
+    /// </summary>
     public DateTimeOffset? EventTimestamp { get; init; }
+
+    /// <summary>
+    /// Gets the summarized HTTP request and response information for <c>fetch</c> invocations,
+    /// or <see langword="null"/> for non-fetch triggering events.
+    /// </summary>
     public CfTailRequestInfo? Request { get; init; }
+
+    /// <summary>
+    /// Gets the raw JSON array string of captured console log entries (<c>event.logs</c>).
+    /// </summary>
     public string LogsJson { get; init; } = "[]";
+
+    /// <summary>
+    /// Gets the raw JSON array string of captured unhandled exceptions (<c>event.exceptions</c>).
+    /// </summary>
     public string ExceptionsJson { get; init; } = "[]";
 
-    /// <summary>Parsed log entries from <see cref="LogsJson"/>.</summary>
+    /// <summary>
+    /// Gets the parsed list of console log entries lazily materialized from <see cref="LogsJson"/>.
+    /// </summary>
     public IReadOnlyList<CfTailLog> Logs => _logs ??= ParseLogs(LogsJson);
 
-    /// <summary>Parsed uncaught exceptions from <see cref="ExceptionsJson"/>.</summary>
+    /// <summary>
+    /// Gets the parsed list of unhandled exceptions lazily materialized from <see cref="ExceptionsJson"/>.
+    /// A single Worker invocation can record multiple exceptions when concurrent asynchronous tasks fail.
+    /// </summary>
     public IReadOnlyList<CfTailException> Exceptions => _exceptions ??= ParseExceptions(ExceptionsJson);
 
 #if NETWASM
+    /// <summary>
+    /// Converts a JavaScript array of Cloudflare <c>TraceItem</c> objects into a read-only list of <see cref="CfTailItem"/> instances.
+    /// </summary>
+    /// <param name="events">The JavaScript array handle passed to the Tail Worker's <c>tail(events, env, ctx)</c> handler.</param>
+    /// <returns>A read-only list of deserialized <see cref="CfTailItem"/> entries.</returns>
     public static IReadOnlyList<CfTailItem> FromJsArray(JSObject events)
         => FromNativeArray(events);
 #else
+    /// <summary>
+    /// Converts a JavaScript array of Cloudflare <c>TraceItem</c> objects into a read-only list of <see cref="CfTailItem"/> instances.
+    /// </summary>
+    /// <param name="events">The JavaScript array handle passed to the Tail Worker's <c>tail(events, env, ctx)</c> handler.</param>
+    /// <returns>A read-only list of deserialized <see cref="CfTailItem"/> entries.</returns>
+    /// <exception cref="PlatformNotSupportedException">
+    /// Always thrown outside the Cloudflare Workers NetWasm WebAssembly runtime.
+    /// </exception>
     public static IReadOnlyList<CfTailItem> FromJsArray(JSObject events)
         => throw new PlatformNotSupportedException("JSObject events array is only available inside the Cloudflare Workers WebAssembly runtime.");
 #endif

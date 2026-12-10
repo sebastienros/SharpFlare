@@ -5,7 +5,8 @@ namespace SharpFlare;
 /// <summary>
 /// Central AOT-safe registry for source-generated <see cref="System.Text.Json.Serialization.JsonSerializerContext"/>
 /// resolvers, allowing SharpFlare JSON methods to omit explicit <see cref="JsonTypeInfo{T}"/> parameters
-/// once registered via <see cref="Configure"/>, <see cref="AddResolver"/>, or <see cref="WorkerAttribute.JsonContext"/>.
+/// once registered via <see cref="Configure"/>, <see cref="AddResolver"/>, <see cref="WorkerAttribute.JsonContext"/>,
+/// or <see cref="DurableObjectAttribute.JsonContext"/>.
 /// </summary>
 public static class CfJson
 {
@@ -14,8 +15,10 @@ public static class CfJson
     private static IJsonTypeInfoResolver? _combined;
 
     /// <summary>
-    /// Replaces all registered JSON type info resolvers with <paramref name="resolver"/>.
+    /// Replaces all currently registered JSON type info resolvers with <paramref name="resolver"/>.
     /// </summary>
+    /// <param name="resolver">The <see cref="IJsonTypeInfoResolver"/> (typically a generated <c>JsonSerializerContext.Default</c>) to set as the sole active resolver.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="resolver"/> is <see langword="null"/>.</exception>
     public static void Configure(IJsonTypeInfoResolver resolver)
     {
         ArgumentNullException.ThrowIfNull(resolver);
@@ -28,8 +31,10 @@ public static class CfJson
     }
 
     /// <summary>
-    /// Adds a JSON type info resolver to the active resolver chain if not already registered.
+    /// Appends a JSON type info resolver to the active resolver chain if it is not already registered.
     /// </summary>
+    /// <param name="resolver">The <see cref="IJsonTypeInfoResolver"/> to add to the combined resolver chain.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="resolver"/> is <see langword="null"/>.</exception>
     public static void AddResolver(IJsonTypeInfoResolver resolver)
     {
         ArgumentNullException.ThrowIfNull(resolver);
@@ -47,8 +52,11 @@ public static class CfJson
     }
 
     /// <summary>
-    /// Clears all registered resolvers (primarily useful in unit tests).
+    /// Clears all registered JSON type info resolvers.
     /// </summary>
+    /// <remarks>
+    /// Primarily useful for isolating state between unit tests.
+    /// </remarks>
     public static void Reset()
     {
         lock (Sync)
@@ -59,8 +67,13 @@ public static class CfJson
     }
 
     /// <summary>
-    /// Looks up the <see cref="JsonTypeInfo{T}"/> for <typeparamref name="T"/> from registered resolvers.
+    /// Looks up the AOT-safe <see cref="JsonTypeInfo{T}"/> for <typeparamref name="T"/> from the registered resolvers.
     /// </summary>
+    /// <typeparam name="T">The CLR type whose JSON serialization metadata is requested.</typeparam>
+    /// <returns>The resolved <see cref="JsonTypeInfo{T}"/> for <typeparamref name="T"/>.</returns>
+    /// <exception cref="SharpFlareException">
+    /// Thrown when no resolver has been registered, or when <typeparamref name="T"/> is not registered in any configured resolver.
+    /// </exception>
     public static JsonTypeInfo<T> GetRequiredTypeInfo<T>()
     {
         IJsonTypeInfoResolver? resolver;

@@ -9,7 +9,7 @@
     <Description>Idiomatic .NET / C# runtime library for Cloudflare Workers, providing full access to Cloudflare bindings (Secrets, Vars, KV, R2, D1, Queues, Durable Objects, Service Bindings, Workers AI, Vectorize, Hyperdrive, Cache, WebSockets, Streaming, Sockets, Cron Triggers, and Tail Workers) plus desktop unit-testing doubles.</Description>
     <PackageTags>cloudflare;workers;wasm;webassembly;wasi;dotnet;csharp;serverless;edge</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <NoWarn>$(NoWarn);CS1591;CA1416</NoWarn>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
   </PropertyGroup>
 
   <PropertyGroup Condition="$(TargetFramework.ToLowerInvariant().Contains('-wasi'))">

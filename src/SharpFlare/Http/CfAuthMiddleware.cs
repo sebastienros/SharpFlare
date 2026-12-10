@@ -7,14 +7,36 @@ namespace SharpFlare;
 /// <summary>
 /// Built-in constant-time authentication middleware helpers for <see cref="CfRouter"/>.
 /// </summary>
+/// <remarks>
+/// All token and key comparisons use <see cref="CryptographicOperations.FixedTimeEquals(ReadOnlySpan{byte}, ReadOnlySpan{byte})"/> to mitigate timing side-channel attacks.
+/// </remarks>
 public static class CfAuthMiddleware
 {
+    /// <summary>
+    /// Creates middleware that requires an HTTP <c>Authorization: Bearer &lt;token&gt;</c> header matching <paramref name="expectedToken"/>.
+    /// </summary>
+    /// <param name="expectedToken">The expected bearer token value.</param>
+    /// <param name="realm">The authentication realm included in <c>WWW-Authenticate</c> challenge responses (defaults to <c>"api"</c>).</param>
+    /// <returns>A <see cref="CfMiddleware"/> enforcing Bearer token authentication.</returns>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="expectedToken"/> is <see langword="null"/> or empty.</exception>
     public static CfMiddleware BearerToken(string expectedToken, string realm = "api")
     {
         ArgumentException.ThrowIfNullOrEmpty(expectedToken);
         return BearerToken(_ => expectedToken, realm);
     }
 
+    /// <summary>
+    /// Creates middleware that requires an HTTP <c>Authorization: Bearer &lt;token&gt;</c> header matching a token resolved
+    /// dynamically per request (for example, from <see cref="CfRouteContext.Env"/> secrets).
+    /// </summary>
+    /// <param name="expectedTokenSelector">A delegate that returns the expected bearer token for the current <see cref="CfRouteContext"/>.</param>
+    /// <param name="realm">The authentication realm included in <c>WWW-Authenticate</c> challenge responses (defaults to <c>"api"</c>).</param>
+    /// <returns>A <see cref="CfMiddleware"/> enforcing Bearer token authentication.</returns>
+    /// <remarks>
+    /// Returns <c>503 Service Unavailable</c> if <paramref name="expectedTokenSelector"/> returns <see langword="null"/> or empty,
+    /// and <c>401 Unauthorized</c> with a <c>WWW-Authenticate: Bearer</c> header if the client token is missing or invalid.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="expectedTokenSelector"/> is <see langword="null"/>.</exception>
     public static CfMiddleware BearerToken(Func<CfRouteContext, string?> expectedTokenSelector, string realm = "api")
     {
         ArgumentNullException.ThrowIfNull(expectedTokenSelector);
@@ -44,6 +66,13 @@ public static class CfAuthMiddleware
         };
     }
 
+    /// <summary>
+    /// Creates middleware that requires a custom API key request header matching <paramref name="expectedKey"/>.
+    /// </summary>
+    /// <param name="headerName">The HTTP request header name containing the API key (for example, <c>"X-Api-Key"</c>).</param>
+    /// <param name="expectedKey">The expected API key value.</param>
+    /// <returns>A <see cref="CfMiddleware"/> enforcing API key header authentication.</returns>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="headerName"/> or <paramref name="expectedKey"/> is <see langword="null"/> or empty.</exception>
     public static CfMiddleware ApiKey(string headerName, string expectedKey)
     {
         ArgumentException.ThrowIfNullOrEmpty(headerName);
@@ -51,6 +80,19 @@ public static class CfAuthMiddleware
         return ApiKey(headerName, _ => expectedKey);
     }
 
+    /// <summary>
+    /// Creates middleware that requires a custom API key request header matching a key resolved dynamically per request
+    /// (for example, from <see cref="CfRouteContext.Env"/> secrets).
+    /// </summary>
+    /// <param name="headerName">The HTTP request header name containing the API key (for example, <c>"X-Api-Key"</c>).</param>
+    /// <param name="expectedKeySelector">A delegate that returns the expected API key for the current <see cref="CfRouteContext"/>.</param>
+    /// <returns>A <see cref="CfMiddleware"/> enforcing API key header authentication.</returns>
+    /// <remarks>
+    /// Returns <c>503 Service Unavailable</c> if <paramref name="expectedKeySelector"/> returns <see langword="null"/> or empty,
+    /// and <c>401 Unauthorized</c> if the request header is missing or does not match.
+    /// </remarks>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="headerName"/> is <see langword="null"/> or empty.</exception>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="expectedKeySelector"/> is <see langword="null"/>.</exception>
     public static CfMiddleware ApiKey(string headerName, Func<CfRouteContext, string?> expectedKeySelector)
     {
         ArgumentException.ThrowIfNullOrEmpty(headerName);

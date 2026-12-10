@@ -6,14 +6,21 @@ namespace SharpFlare;
 /// An <see cref="HttpMessageHandler"/> implementation that bridges standard .NET <see cref="HttpClient"/>
 /// requests to Cloudflare Workers' global <see cref="CfFetch"/> API.
 /// </summary>
+/// <remarks>
+/// Request headers, content headers, and body bytes are forwarded to Cloudflare's <c>fetch()</c>, and response
+/// streams are wrapped so disposing the <see cref="HttpResponseMessage"/> releases the underlying <see cref="CfResponse"/>
+/// and <see cref="CfBodyStream"/> handles. Individual <c>Set-Cookie</c> headers are preserved without comma-folding.
+/// </remarks>
 public sealed class CfFetchHttpMessageHandler : HttpMessageHandler
 {
     /// <summary>
     /// Optional <see cref="HttpRequestMessage.Options"/> key for specifying Cloudflare cache directives
-    /// (<see cref="CfFetchInit.CacheTtl"/>, <see cref="CfFetchInit.CacheEverything"/>, <see cref="CfFetchInit.CacheKey"/>).
+    /// (<see cref="CfFetchInit.CacheTtl"/>, <see cref="CfFetchInit.CacheEverything"/>, <see cref="CfFetchInit.CacheKey"/>)
+    /// on an individual <see cref="HttpRequestMessage"/>.
     /// </summary>
     public static readonly HttpRequestOptionsKey<CfFetchInit> CfFetchOptionsKey = new("SharpFlare.CfFetchInit");
 
+    /// <inheritdoc />
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);

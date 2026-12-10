@@ -30,6 +30,12 @@ internal partial class BenchJsonContext : JsonSerializerContext;
 [Worker]
 public sealed class Worker : WorkerEntrypoint
 {
+#if SHARPFLARE_WASI
+    private const string RuntimeName = "csharp-dotnet12-wasi";
+#else
+    private const string RuntimeName = "csharp-netwasm";
+#endif
+
     private static (int Count, long Sum) SievePrimes(int limit)
     {
         if (limit < 2) return (0, 0);
@@ -76,14 +82,14 @@ public sealed class Worker : WorkerEntrypoint
             long sum = 0;
             foreach (var v in input.Values) sum += v;
 
-            var output = new JsonOutput(input.Id, new string(chars), sum, input.Values.Length, "csharp-netwasm");
+            var output = new JsonOutput(input.Id, new string(chars), sum, input.Values.Length, RuntimeName);
             return CfResponse.Json(output, BenchJsonContext.Default.JsonOutput);
         })
         .Get("/compute", ctx =>
         {
             var n = int.TryParse(ctx.GetQuery("n"), out var parsed) ? Math.Clamp(parsed, 2, 500_000) : 50_000;
             var (count, sum) = SievePrimes(n);
-            return CfResponse.Json(new ComputeOutput(n, count, sum, "csharp-netwasm"), BenchJsonContext.Default.ComputeOutput);
+            return CfResponse.Json(new ComputeOutput(n, count, sum, RuntimeName), BenchJsonContext.Default.ComputeOutput);
         })
         .Put("/kv/:key", async ctx =>
         {

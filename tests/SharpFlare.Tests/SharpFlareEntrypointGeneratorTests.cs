@@ -29,10 +29,20 @@ public sealed class SharpFlareEntrypointGeneratorTests
     private static GeneratorRunResult RunGenerator(
         string userSource,
         params (string Path, string Content)[] additionalFiles)
+        => RunGeneratorWithDefines(userSource, preprocessorSymbols: null, additionalFiles);
+
+    private static GeneratorRunResult RunGeneratorWithDefines(
+        string userSource,
+        string[]? preprocessorSymbols,
+        params (string Path, string Content)[] additionalFiles)
     {
+        var parseOptions = preprocessorSymbols is { Length: > 0 }
+            ? CSharpParseOptions.Default.WithPreprocessorSymbols(preprocessorSymbols)
+            : CSharpParseOptions.Default;
+
         var syntaxTrees = new[]
         {
-            CSharpSyntaxTree.ParseText(userSource),
+            CSharpSyntaxTree.ParseText(userSource, parseOptions),
         };
 
         var assemblySet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -65,7 +75,8 @@ public sealed class SharpFlareEntrypointGeneratorTests
 
         GeneratorDriver driver = CSharpGeneratorDriver.Create(
             generators: [generator.AsSourceGenerator()],
-            additionalTexts: texts);
+            additionalTexts: texts,
+            parseOptions: parseOptions);
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var outputCompilation, out var genDiagnostics);
 
         var runResult = driver.GetRunResult();
@@ -497,5 +508,63 @@ public sealed class SharpFlareEntrypointGeneratorTests
         var sf0007 = res.GeneratorDiagnostics.Where(d => d.Id == "SF0007").ToList();
         Assert.Single(sf0007);
         Assert.Contains("MissingFromConfigDo", sf0007[0].GetMessage());
+    }
+
+    [Fact]
+    public void WasiRuntime_EmitsUnmanagedCallersOnlyExportsAndMain()
+    {
+        var res = RunGeneratorWithDefines("""
+            using System.Text.Json.Serialization;
+            using System.Threading.Tasks;
+            using SharpFlare;
+
+            namespace MyWasiApp;
+
+            public sealed record PingDto(string Msg);
+
+            [JsonSerializable(typeof(PingDto))]
+            internal partial class PingJsonContext : JsonSerializerContext
+            {
+                public static PingJsonContext Default { get; } = null!;
+                public PingJsonContext() : base(null) { }
+                protected override System.Text.Json.JsonSerializerOptions? GeneratedSerializerOptions => null;
+                public override System.Text.Json.Serialization.Metadata.JsonTypeInfo? GetTypeInfo(System.Type type) => null;
+            }
+
+            [Worker(JsonContext = typeof(PingJsonContext))]
+            public sealed class WasiWorker : WorkerEntrypoint
+            {
+                public override Task<CfResponse> FetchAsync(CfRequest request, CfEnv env, CfExecutionContext ctx)
+                    => Task.FromResult(CfResponse.OkText("ok"));
+
+                public override Task ScheduledAsync(CfScheduledEvent evt, CfEnv env, CfExecutionContext ctx)
+                    => Task.CompletedTask;
+            }
+
+            [DurableObject]
+            public sealed class Counter : DurableObjectBase
+            {
+                public override Task<CfResponse> FetchAsync(CfRequest request)
+                    => Task.FromResult(CfResponse.OkText("1"));
+
+                public override Task AlarmAsync()
+                    => Task.CompletedTask;
+            }
+            """,
+            preprocessorSymbols: ["SHARPFLARE_WASI"]);
+
+        Assert.NotNull(res.ExportsSource);
+        Assert.DoesNotContain("[JSExport(", res.ExportsSource);
+        Assert.Contains("public static void Main() { }", res.ExportsSource);
+        Assert.Contains("CfJson.AddResolver(global::MyWasiApp.PingJsonContext.Default);", res.ExportsSource);
+        Assert.Contains("[UnmanagedCallersOnly(EntryPoint = \"sharpflare_fetch\")]", res.ExportsSource);
+        Assert.Contains("SharpFlareWasiBridge.Fetch(_worker, request, env, ctx, callId);", res.ExportsSource);
+        Assert.Contains("[UnmanagedCallersOnly(EntryPoint = \"sharpflare_scheduled\")]", res.ExportsSource);
+        Assert.Contains("[UnmanagedCallersOnly(EntryPoint = \"sharpflare_do_create_Counter\")]", res.ExportsSource);
+        Assert.Contains("[UnmanagedCallersOnly(EntryPoint = \"sharpflare_do_release_Counter\")]", res.ExportsSource);
+        Assert.Contains("[UnmanagedCallersOnly(EntryPoint = \"sharpflare_do_fetch_Counter\")]", res.ExportsSource);
+        Assert.Contains("[UnmanagedCallersOnly(EntryPoint = \"sharpflare_do_alarm_Counter\")]", res.ExportsSource);
+        Assert.DoesNotContain("sharpflare_queue", res.ExportsSource);
+        Assert.DoesNotContain("sharpflare_tail", res.ExportsSource);
     }
 }

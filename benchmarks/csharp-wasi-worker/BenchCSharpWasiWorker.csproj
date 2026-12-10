@@ -1,0 +1,13 @@
+<Project>
+  <Import Project="..\..\src\SharpFlare.Sdk\Sdk\Sdk.props" />
+
+  <PropertyGroup>
+    <TargetFramework>net12.0-wasi</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\csharp-worker\Worker.cs" Link="Worker.cs" />
+  </ItemGroup>
+
+  <Import Project="..\..\src\SharpFlare.Sdk\Sdk\Sdk.targets" />
+</Project>

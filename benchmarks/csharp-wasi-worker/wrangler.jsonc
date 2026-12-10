@@ -1,0 +1,15 @@
+{
+  "name": "bench-csharp-wasi-worker",
+  "main": "build/worker/shim.mjs",
+  "compatibility_date": "2026-01-01",
+  "minify": true,
+  "build": {
+    "command": "dotnet build BenchCSharpWasiWorker.csproj -c Release"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "BENCH_KV",
+      "id": "00000000000000000000000000000013"
+    }
+  ]
+}

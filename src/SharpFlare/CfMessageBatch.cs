@@ -29,7 +29,7 @@ public sealed class CfQueueMessage : IDisposable
 
     public JSObject Handle => throw new PlatformNotSupportedException("JSObject Handle is only available inside the Cloudflare Workers WebAssembly runtime.");
 
-    internal CfQueueMessage(DesktopJsHandle nativeHandle)
+    internal CfQueueMessage(HostHandle nativeHandle)
     {
         NativeHandle = nativeHandle ?? throw new ArgumentNullException(nameof(nativeHandle));
         var metaJson = CfInterop.QueueMessageGetMetaJson(nativeHandle);
@@ -111,7 +111,7 @@ public sealed class CfMessageBatch : IDisposable
         throw new PlatformNotSupportedException("JSObject Handle is only available inside the Cloudflare Workers WebAssembly runtime.");
     }
 
-    internal CfMessageBatch(DesktopJsHandle nativeHandle)
+    internal CfMessageBatch(HostHandle nativeHandle)
     {
         NativeHandle = nativeHandle ?? throw new ArgumentNullException(nameof(nativeHandle));
     }

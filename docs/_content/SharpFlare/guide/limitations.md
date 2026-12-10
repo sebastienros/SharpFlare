@@ -19,7 +19,7 @@ internal partial class AppJsonContext : JsonSerializerContext;
 return CfResponse.Json(payload, AppJsonContext.Default.MyPayload);
 ```
 
-- NuGet packages that rely on runtime reflection (e.g., Newtonsoft.Json, EF Core, reflection-based DI containers) will not compile or run under NetWasm. Prefer source-generated libraries.
+- NuGet packages that rely on runtime reflection (e.g., Newtonsoft.Json, reflection-based DI containers, or `Expression.Compile()`) will not compile or run under `net10.0-netwasm`. Prefer source-generated libraries, or switch `<TargetFramework>` to `net12.0-wasi` (experimental .NET 12 NativeAOT WASI) when you need full NativeAOT reflection, expression interpretation, `System.Data.Common`, or static C library linking (~2.05 MB raw / ~750 KB gzipped upload, ~13.9 MB RAM). See [Choosing a Runtime](runtimes.md) for a detailed breakdown (including SQLite & Entity Framework Core).
 
 ## 2. Bundle size limits
 

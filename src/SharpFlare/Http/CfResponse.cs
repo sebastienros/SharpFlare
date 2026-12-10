@@ -36,7 +36,7 @@ public sealed class CfResponse : IDisposable
         throw new PlatformNotSupportedException("JSObject Handle is only available inside the Cloudflare Workers WebAssembly runtime.");
     }
 
-    internal CfResponse(DesktopJsHandle nativeHandle)
+    internal CfResponse(HostHandle nativeHandle)
     {
         NativeHandle = nativeHandle ?? throw new ArgumentNullException(nameof(nativeHandle));
     }

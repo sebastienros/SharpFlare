@@ -43,6 +43,7 @@ Inspect `MyEdgeApi.csproj`:
 ```xml title="MyEdgeApi.csproj"
 <Project Sdk="SharpFlare.Sdk/0.2.0">
   <PropertyGroup>
+    <!-- Switch to net12.0-wasi on a daily .NET 12 SDK to use official .NET NativeAOT WASI instead of NetWasm -->
     <TargetFramework>net10.0-netwasm</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -108,6 +109,7 @@ curl http://localhost:8787/hello/Cloudflare
 
 ## Next steps
 
+- Compare `net10.0-netwasm` and `net12.0-wasi` (reflection, NuGet packages, SQLite & EF Core) in [Choosing a Runtime](runtimes.md).
 - Learn how the build pipeline works in [Architecture](architecture.md).
 - Explore all supported [Worker types](../workers/index.md).
 - Read the [Cloudflare APIs & Bindings](../bindings/index.md) reference.

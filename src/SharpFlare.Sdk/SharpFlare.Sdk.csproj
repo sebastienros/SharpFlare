@@ -24,6 +24,7 @@
   &lt;PropertyGroup&gt;
     &lt;SharpFlareSdkVersion Condition=&quot;'%24(SharpFlareSdkVersion)' == ''&quot;&gt;$(PackageVersion)&lt;/SharpFlareSdkVersion&gt;
     &lt;SharpFlareNetWasmSdkVersion Condition=&quot;'%24(SharpFlareNetWasmSdkVersion)' == ''&quot;&gt;$(SharpFlareNetWasmSdkVersion)&lt;/SharpFlareNetWasmSdkVersion&gt;
+    &lt;SharpFlareWasiSdkVersion Condition=&quot;'%24(SharpFlareWasiSdkVersion)' == ''&quot;&gt;$(SharpFlareWasiSdkVersion)&lt;/SharpFlareWasiSdkVersion&gt;
   &lt;/PropertyGroup&gt;
 &lt;/Project&gt;</_VersionPropsContent>
     </PropertyGroup>

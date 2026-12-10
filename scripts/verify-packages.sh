@@ -67,7 +67,21 @@ cat > "$WORKSPACE_DIR/nuget.config" <<EOF
     <clear />
     <add key="local-verify" value="$PACKAGES_DIR" />
     <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+    <add key="dotnet12" value="https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet12/nuget/v3/index.json" />
   </packageSources>
+  <packageSourceMapping>
+    <packageSource key="local-verify">
+      <package pattern="SharpFlare*" />
+    </packageSource>
+    <packageSource key="nuget.org">
+      <package pattern="*" />
+    </packageSource>
+    <packageSource key="dotnet12">
+      <package pattern="Microsoft.DotNet.ILCompiler*" />
+      <package pattern="runtime.*.Microsoft.DotNet.ILCompiler*" />
+      <package pattern="Microsoft.NETCore.App.*" />
+    </packageSource>
+  </packageSourceMapping>
 </configuration>
 EOF
 
@@ -149,5 +163,21 @@ verify_template "sharpflare-http" "VerifyHttpApi" "verify-http-api" "release"
 verify_template "sharpflare-scheduled" "VerifyCronJob" "verify-cron-job" "wrangler-deploy"
 verify_template "sharpflare-durable" "VerifyDurableCounter" "verify-durable-counter" "debug"
 verify_template "sharpflare-queue" "VerifyQueueWorker" "verify-queue-worker" "debug"
+
+SDK_MAJOR="$(dotnet --version | cut -d. -f1)"
+if [[ "$SDK_MAJOR" -ge 12 ]]; then
+  echo "==> Verifying <TargetFramework>net12.0-wasi</TargetFramework> switch on VerifyHttpApi"
+  sed -i 's|<TargetFramework>net10.0-netwasm</TargetFramework>|<TargetFramework>net12.0-wasi</TargetFramework>|' "$WORKSPACE_DIR/VerifyHttpApi/VerifyHttpApi.csproj"
+  dotnet build "$WORKSPACE_DIR/VerifyHttpApi/VerifyHttpApi.csproj" -c Release -nr:false
+  if [[ ! -f "$WORKSPACE_DIR/VerifyHttpApi/build/worker/sharpflare-wasi-runtime.mjs" ]]; then
+    echo "Error: missing sharpflare-wasi-runtime.mjs after switching VerifyHttpApi to net12.0-wasi" >&2
+    exit 1
+  fi
+  if [[ -d "$WORKSPACE_DIR/VerifyHttpApi/build/worker/netwasm" ]]; then
+    echo "Error: stale netwasm/ directory remained after switching VerifyHttpApi to net12.0-wasi" >&2
+    exit 1
+  fi
+  echo "    Verified VerifyHttpApi switched cleanly from net10.0-netwasm to net12.0-wasi."
+fi
 
 echo "==> All SharpFlare package and template verifications passed for version '$EXPECTED_VERSION'."

@@ -29,7 +29,7 @@ public sealed class CfScheduledEvent : IDisposable
         throw new PlatformNotSupportedException("JSObject Handle is only available inside the Cloudflare Workers WebAssembly runtime.");
     }
 
-    internal CfScheduledEvent(DesktopJsHandle nativeHandle)
+    internal CfScheduledEvent(HostHandle nativeHandle)
     {
         NativeHandle = nativeHandle ?? throw new ArgumentNullException(nameof(nativeHandle));
     }

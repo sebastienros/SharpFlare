@@ -8,23 +8,22 @@ SharpFlare combines three layers to deliver an idiomatic .NET authoring experien
 ## Compilation pipeline
 
 1. **Roslyn Source Generator (`SharpFlare.SourceGenerator`)**
-   Scans your project at compile time for classes marked `[Worker]` (inheriting `WorkerEntrypoint`) and `[DurableObject]` (inheriting `DurableObjectBase`). It emits `[JSExport]` bridge methods (`sharpflare_fetch`, `sharpflare_scheduled`, `sharpflare_queue`, `sharpflare_tail`, and per-class `sharpflare_do_*` exports) **only for the handlers you actually override**.
+   Scans your project at compile time for classes marked `[Worker]` (inheriting `WorkerEntrypoint`) and `[DurableObject]` (inheriting `DurableObjectBase`). On `net10.0-netwasm` it emits `[JSExport]` bridge methods; on `net12.0-wasi` it emits `[UnmanagedCallersOnly]` C-ABI exports (`sharpflare_fetch`, `sharpflare_scheduled`, `sharpflare_queue`, `sharpflare_tail`, and per-class `sharpflare_do_*` exports) **only for the handlers you actually override**.
 
-2. **NetWasm Closed-World AOT Compiler (`NetWasm.Sdk`)**
-   Compiles your C# IL + `SharpFlare.dll` + reachable `NetWasm.CoreLib` into a single standalone `wasm32` module with a precise linear-memory garbage collector (no Mono, no CoreCLR, no `dotnet.js`). In `Release` builds, `wasm-opt -Oz` strips unreachable code and compacts the module.
+2. **Selectable AOT WebAssembly Compiler (`net10.0-netwasm` or `net12.0-wasi`)**
+   - **`net10.0-netwasm` (NetWasm Closed-World AOT)**: Compiles your C# IL + `SharpFlare.dll` + reachable `NetWasm.CoreLib` into an ultra-small standalone `wasm32` module (`wasm-opt -Oz` in `Release`).
+   - **`net12.0-wasi` (.NET 12 NativeAOT WASI, experimental)**: Uses Microsoft's official NativeAOT `ilc` compiler + `wasi-sdk` (`clang -mexec-model=reactor -Wl,--skip-wit-component`) with 1 MB stack and 4 MB GC segment defaults (~13 MB peak isolate memory, ~2.2 MB raw / ~800 KB gzipped `.wasm`, full NativeAOT reflection and BCL compatibility). `SharpFlare.Sdk` auto-acquires `wasi-sdk` under `~/.wasi-sdk/` when `WASI_SDK_PATH` is unset.
 
 3. **Custom MSBuild SDK (`SharpFlare.Sdk`)**
-   After `dotnet build` or `dotnet publish`, `GenerateSharpFlareWorkerTask` reads NetWasm's `interop.json` and inspects the compiled `.wasm` binary import section:
-   - `<AssemblyName>.wasm` — WebAssembly module (`wasm-opt -Oz` in `Release`)
-   - `<AssemblyName>.raw-adapter.mjs` — WASI 0.3 canonical ABI adapter
-   - `interop.json` & `runtime-layout.json` — NetWasm interop manifests
-   - `netwasm/*.mjs` — portable edge NetWasm hosting modules (`Node.js` / local launcher modules excluded automatically; `wasi-filesystem.mjs` is only imported by `shim.mjs` when the `.wasm` binary actually imports `wasi:filesystem/*`)
-   - `sharpflare-host.mjs` — JavaScript bridge mapping `[JSImport(..., "sharpflare.host")]` calls to Cloudflare runtime APIs
+   After `dotnet build` or `dotnet publish`, `GenerateSharpFlareWorkerTask` emits a self-contained Cloudflare Worker bundle in `build/worker/`:
+   - `<AssemblyName>.wasm` — standalone core WebAssembly module
+   - `sharpflare-host.mjs` — shared JavaScript bridge mapping host calls to Cloudflare runtime APIs
+   - Runtime adapter (`netwasm/*.mjs` + `*.raw-adapter.mjs` for `net10.0-netwasm`, or `sharpflare-wasi-runtime.mjs` WASI Preview 2 + binary handle-table host for `net12.0-wasi`)
    - `shim.mjs` — auto-generated Cloudflare Worker entrypoint with synchronous `new WebAssembly.Instance(module, imports)` instantiation and per-request console flushing (`createConsoleChannel` / `flushConsole()`)
 
-## Desktop unit-testing multi-targeting
+## Multi-targeting (`net10.0`, `net10.0-netwasm`, `net12.0-wasi`)
 
-The `SharpFlare` runtime package targets both `net10.0-netwasm` and `net10.0`. When referenced from a standard `net10.0` unit test project (xUnit, NUnit, MSTest), the `SharpFlare.Testing` namespace provides pure managed test doubles backed by an abstract `HostHandle`, letting your Worker and Durable Object classes run natively on desktop .NET without compiling to WebAssembly.
+The `SharpFlare` runtime package targets `net10.0`, `net10.0-netwasm`, and (when packed with a .NET 12+ SDK) `net12.0-wasi`. When referenced from a standard `net10.0` or `net12.0` unit test project (xUnit, NUnit, MSTest), the `SharpFlare.Testing` namespace provides pure managed test doubles backed by an abstract `HostHandle`, letting your Worker and Durable Object classes run natively on desktop .NET without compiling to WebAssembly.
 
 ## Why `shim.mjs` is `workerd`-compliant
 

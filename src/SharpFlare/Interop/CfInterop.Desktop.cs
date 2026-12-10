@@ -1,4 +1,4 @@
-#if !NETWASM
+#if !NETWASM && !SHARPFLARE_WASI
 using System.Collections.Concurrent;
 using System.Net.Sockets;
 using System.Text;

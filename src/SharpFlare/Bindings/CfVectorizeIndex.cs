@@ -65,7 +65,7 @@ public sealed class CfVectorizeIndex : IDisposable
 
     public JSObject Handle => throw new PlatformNotSupportedException("JSObject Handle is only available inside the Cloudflare Workers WebAssembly runtime.");
 
-    internal CfVectorizeIndex(DesktopJsHandle nativeHandle)
+    internal CfVectorizeIndex(HostHandle nativeHandle)
     {
         NativeHandle = nativeHandle ?? throw new ArgumentNullException(nameof(nativeHandle));
     }

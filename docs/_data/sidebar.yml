@@ -4,6 +4,7 @@
     - label: Introduction
       items:
         - /SharpFlare/guide/getting-started/
+        - /SharpFlare/guide/runtimes/
         - /SharpFlare/guide/architecture/
         - /SharpFlare/guide/developing/
         - /SharpFlare/guide/testing/

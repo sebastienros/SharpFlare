@@ -1,20 +1,74 @@
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <TargetFramework Condition="'$(TargetFramework)' == '' AND '$(TargetFrameworks)' == ''">net10.0-netwasm</TargetFramework>
+    <_SharpFlareTargetFrameworksCheck>$(TargetFramework);$(TargetFrameworks)</_SharpFlareTargetFrameworksCheck>
+    <_SharpFlareContainsWasi Condition="$(_SharpFlareTargetFrameworksCheck.ToLowerInvariant().Contains('-wasi'))">true</_SharpFlareContainsWasi>
+    <_SharpFlareUseWasiRuntime Condition="'$(TargetFramework)' != '' AND $(TargetFramework.ToLowerInvariant().Contains('-wasi'))">true</_SharpFlareUseWasiRuntime>
+  </PropertyGroup>
+
+  <!-- Register -wasi platform TFM before Microsoft.NET.Sdk runs target framework inference. -->
+  <PropertyGroup Condition="'$(_SharpFlareContainsWasi)' == 'true'">
+    <BeforeTargetFrameworkInferenceTargets>$(MSBuildThisFileDirectory)SharpFlare.Wasi.Tfm.props;$(BeforeTargetFrameworkInferenceTargets)</BeforeTargetFrameworkInferenceTargets>
+  </PropertyGroup>
+
+  <!-- Resolve OutputType sentinel based on the selected WebAssembly runtime flavor. -->
+  <PropertyGroup Condition="'$(OutputType)' == '_SharpFlareDefault'">
+    <OutputType Condition="'$(_SharpFlareUseWasiRuntime)' == 'true'">Exe</OutputType>
+    <OutputType Condition="'$(_SharpFlareUseWasiRuntime)' != 'true'">JsModule</OutputType>
+  </PropertyGroup>
+
+  <!-- Configure .NET 12 NativeAOT WASI defaults when targeting net*-wasi (e.g. net12.0-wasi). -->
+  <PropertyGroup Condition="'$(_SharpFlareUseWasiRuntime)' == 'true'">
+    <SharpFlareRuntime>wasi</SharpFlareRuntime>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">wasi-wasm</RuntimeIdentifier>
+    <PublishAot Condition="'$(PublishAot)' == ''">true</PublishAot>
+    <PublishAotUsingRuntimePack Condition="'$(PublishAotUsingRuntimePack)' == ''">true</PublishAotUsingRuntimePack>
+    <DisableUnsupportedError Condition="'$(DisableUnsupportedError)' == ''">true</DisableUnsupportedError>
+    <InvariantGlobalization Condition="'$(InvariantGlobalization)' == ''">true</InvariantGlobalization>
+    <InvariantTimezone Condition="'$(InvariantTimezone)' == ''">true</InvariantTimezone>
+    <StackTraceSupport Condition="'$(StackTraceSupport)' == '' AND '$(Configuration)' == 'Release'">false</StackTraceSupport>
+    <WasmNativeStrip Condition="'$(WasmNativeStrip)' == '' AND '$(Configuration)' == 'Release'">true</WasmNativeStrip>
+    <IlcDefaultStackSize Condition="'$(IlcDefaultStackSize)' == ''">1048576</IlcDefaultStackSize>
+    <CustomNativeMain Condition="'$(CustomNativeMain)' == ''">true</CustomNativeMain>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(_SharpFlareUseWasiRuntime)' != 'true'">
+    <SharpFlareRuntime Condition="'$(SharpFlareRuntime)' == ''">netwasm</SharpFlareRuntime>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <CompilerVisibleProperty Include="SharpFlareRuntime" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(_SharpFlareUseWasiRuntime)' == 'true'">
+    <UnmanagedEntryPointsAssembly Include="SharpFlare" />
+    <IlcArg Include="--runtimeopt:GCSegmentSize=400000" />
+    <DirectPInvoke Include="sharpflare.host" />
+    <LinkerArg Include="-mexec-model=reactor" />
+    <LinkerArg Include="-Wl,--skip-wit-component" />
+  </ItemGroup>
+
   <ItemGroup Condition="'$(SharpFlareDisableImplicitReference)' != 'true' AND !Exists('$(SharpFlareSdkRoot)/SharpFlare.Sdk.csproj')">
     <PackageReference Include="SharpFlare" Version="$(SharpFlareSdkVersion)" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(SharpFlareDisableImplicitReference)' != 'true' AND Exists('$(SharpFlareSdkRoot)/SharpFlare.Sdk.csproj')">
-    <ProjectReference Include="$([System.IO.Path]::GetFullPath('$(SharpFlareSdkRoot)/../SharpFlare/SharpFlare.csproj'))" />
+    <ProjectReference Include="$([System.IO.Path]::GetFullPath('$(SharpFlareSdkRoot)/../SharpFlare/SharpFlare.csproj'))">
+      <GlobalPropertiesToRemove Condition="'$(_SharpFlareUseWasiRuntime)' == 'true'">RuntimeIdentifier;SelfContained;PublishAot</GlobalPropertiesToRemove>
+    </ProjectReference>
     <ProjectReference Include="$([System.IO.Path]::GetFullPath('$(SharpFlareSdkRoot)/../SharpFlare.SourceGenerator/SharpFlare.SourceGenerator.csproj'))"
                       OutputItemType="Analyzer"
-                      ReferenceOutputAssembly="false" />
+                      ReferenceOutputAssembly="false">
+      <SkipGetTargetFrameworkProperties Condition="'$(_SharpFlareUseWasiRuntime)' == 'true'">true</SkipGetTargetFrameworkProperties>
+      <GlobalPropertiesToRemove Condition="'$(_SharpFlareUseWasiRuntime)' == 'true'">TargetFramework;RuntimeIdentifier;SelfContained;PublishAot</GlobalPropertiesToRemove>
+    </ProjectReference>
     <ProjectReference Include="$([System.IO.Path]::GetFullPath('$(SharpFlareSdkRoot)/SharpFlare.Sdk.csproj'))"
                       ReferenceOutputAssembly="false"
                       Private="false"
                       PrivateAssets="all"
                       ExcludeAssets="all"
                       SkipGetTargetFrameworkProperties="true"
-                      GlobalPropertiesToRemove="TargetFramework" />
+                      GlobalPropertiesToRemove="TargetFramework;RuntimeIdentifier;SelfContained;PublishAot" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(SharpFlareDisableWranglerBindingGeneration)' != 'true'">
@@ -26,9 +80,13 @@
                      Visible="false" />
   </ItemGroup>
 
-  <Import Project="Sdk.targets" Sdk="NetWasm.Sdk" Version="$(SharpFlareNetWasmSdkVersion)" />
+  <!-- Route SDK targets to Microsoft.NET.Sdk for .NET 12 WASI, or NetWasm.Sdk for NetWasm / multi-target outer builds. -->
+  <Import Project="$(MSBuildSDKsPath)/Microsoft.NET.Sdk/Sdk/Sdk.targets"
+          Condition="'$(_SharpFlareUseWasiRuntime)' == 'true'" />
+  <Import Project="Sdk.targets" Sdk="NetWasm.Sdk" Version="$(SharpFlareNetWasmSdkVersion)"
+          Condition="'$(_SharpFlareUseWasiRuntime)' != 'true'" />
 
-  <!-- SharpFlare's generated shim.mjs supplies 'sharpflare.host' directly via consumerModules. -->
+  <!-- SharpFlare's generated shim.mjs supplies 'sharpflare.host' directly via consumerModules on NetWasm. -->
   <ItemGroup Condition="'$(NetWasmGuestFramework)' == 'true' AND ('$(_NetWasmWorkerKind)' != '' OR '$(OutputType)' != 'Library')">
     <NetWasmJavaScriptModule Include="sharpflare.host" HostSupplied="true" />
   </ItemGroup>
@@ -37,6 +95,7 @@
     <_SharpFlareTasksAssembly Condition="'$(_SharpFlareTasksAssembly)' == '' AND Exists('$(SharpFlareSdkRoot)/tasks/netstandard2.0/SharpFlare.Sdk.Tasks.dll')">$(SharpFlareSdkRoot)/tasks/netstandard2.0/SharpFlare.Sdk.Tasks.dll</_SharpFlareTasksAssembly>
     <_SharpFlareTasksAssembly Condition="'$(_SharpFlareTasksAssembly)' == '' AND Exists('$(SharpFlareSdkRoot)/SharpFlare.Sdk.csproj')">$([System.IO.Path]::Combine('$(SharpFlareSdkRoot)', 'bin', '$(Configuration)', 'netstandard2.0', 'SharpFlare.Sdk.Tasks.dll'))</_SharpFlareTasksAssembly>
     <_SharpFlareHostScriptPath>$([System.IO.Path]::Combine('$(SharpFlareSdkRoot)', 'runtime', 'sharpflare-host.mjs'))</_SharpFlareHostScriptPath>
+    <_SharpFlareWasiRuntimeScriptPath>$([System.IO.Path]::Combine('$(SharpFlareSdkRoot)', 'runtime', 'sharpflare-wasi-runtime.mjs'))</_SharpFlareWasiRuntimeScriptPath>
   </PropertyGroup>
 
   <UsingTask TaskName="SharpFlare.Sdk.Tasks.GenerateSharpFlareWorkerTask"
@@ -48,6 +107,25 @@
              TaskFactory="TaskHostFactory"
              Condition="'$(_SharpFlareTasksAssembly)' != '' AND Exists('$(SharpFlareSdkRoot)/SharpFlare.Sdk.csproj')" />
 
+  <UsingTask TaskName="SharpFlare.Sdk.Tasks.CollectSharpFlareWasmExportsTask"
+             AssemblyFile="$(_SharpFlareTasksAssembly)"
+             Condition="'$(_SharpFlareTasksAssembly)' != '' AND !Exists('$(SharpFlareSdkRoot)/SharpFlare.Sdk.csproj')" />
+
+  <UsingTask TaskName="SharpFlare.Sdk.Tasks.CollectSharpFlareWasmExportsTask"
+             AssemblyFile="$(_SharpFlareTasksAssembly)"
+             TaskFactory="TaskHostFactory"
+             Condition="'$(_SharpFlareTasksAssembly)' != '' AND Exists('$(SharpFlareSdkRoot)/SharpFlare.Sdk.csproj')" />
+
+  <UsingTask TaskName="SharpFlare.Sdk.Tasks.EnsureWasiSdkTask"
+             AssemblyFile="$(_SharpFlareTasksAssembly)"
+             Condition="'$(_SharpFlareTasksAssembly)' != '' AND !Exists('$(SharpFlareSdkRoot)/SharpFlare.Sdk.csproj')" />
+
+  <UsingTask TaskName="SharpFlare.Sdk.Tasks.EnsureWasiSdkTask"
+             AssemblyFile="$(_SharpFlareTasksAssembly)"
+             TaskFactory="TaskHostFactory"
+             Condition="'$(_SharpFlareTasksAssembly)' != '' AND Exists('$(SharpFlareSdkRoot)/SharpFlare.Sdk.csproj')" />
+
+  <!-- NetWasm worker bundling -->
   <Target Name="SharpFlareBuildWorker"
           AfterTargets="Build;Publish"
           Condition="'$(NetWasmGuestFramework)' == 'true' AND '$(DesignTimeBuild)' != 'true' AND '$(_SharpFlareTasksAssembly)' != ''">
@@ -56,7 +134,49 @@
       TargetDir="$(TargetDir)"
       WorkerOutputDir="$(SharpFlareWorkerOutputDir)"
       NetWasmHostingRoot="$(NetWasmHostingJavaScriptRoot)"
-      SharpFlareHostScriptPath="$(_SharpFlareHostScriptPath)" />
+      SharpFlareHostScriptPath="$(_SharpFlareHostScriptPath)"
+      RuntimeFlavor="netwasm" />
+  </Target>
+
+  <!-- .NET 12 NativeAOT WASI SDK resolution, export collection, build-triggered publish, and worker bundling -->
+  <Target Name="SharpFlareEnsureWasiSdk"
+          BeforeTargets="SetupOSSpecificProps"
+          Condition="'$(_SharpFlareUseWasiRuntime)' == 'true' AND '$(DesignTimeBuild)' != 'true' AND '$(_SharpFlareTasksAssembly)' != ''">
+    <EnsureWasiSdkTask
+      ExplicitWasiSdkPath="$(WASI_SDK_PATH)"
+      WasiSdkVersion="$(SharpFlareWasiSdkVersion)"
+      AutoDownload="$(SharpFlareAutoAcquireWasiSdk)">
+      <Output TaskParameter="ResolvedWasiSdkPath" PropertyName="WASI_SDK_PATH" />
+    </EnsureWasiSdkTask>
+  </Target>
+
+  <Target Name="SharpFlareCollectWasiExports"
+          BeforeTargets="LinkNative"
+          DependsOnTargets="IlcCompile"
+          Condition="'$(_SharpFlareUseWasiRuntime)' == 'true' AND '$(DesignTimeBuild)' != 'true' AND '$(_SharpFlareTasksAssembly)' != '' AND '$(NativeObject)' != ''">
+    <CollectSharpFlareWasmExportsTask NativeObjectPath="$(NativeObject)">
+      <Output TaskParameter="LinkerArgs" ItemName="LinkerArg" />
+    </CollectSharpFlareWasmExportsTask>
+  </Target>
+
+  <Target Name="SharpFlarePublishWasiOnBuild"
+          AfterTargets="Build"
+          Condition="'$(_SharpFlareUseWasiRuntime)' == 'true' AND '$(OutputType)' == 'Exe' AND '$(DesignTimeBuild)' != 'true' AND '$(_IsPublishing)' != 'true' AND '$(_SharpFlareInNestedWasiPublish)' != 'true'">
+    <MSBuild Projects="$(MSBuildProjectFullPath)"
+             Targets="Publish"
+             Properties="Configuration=$(Configuration);TargetFramework=$(TargetFramework);NoBuild=true;BuildProjectReferences=false;_IsPublishing=true;_SharpFlareInNestedWasiPublish=true" />
+  </Target>
+
+  <Target Name="SharpFlareBuildWasiWorker"
+          AfterTargets="Publish"
+          Condition="'$(_SharpFlareUseWasiRuntime)' == 'true' AND '$(OutputType)' == 'Exe' AND '$(DesignTimeBuild)' != 'true' AND '$(_SharpFlareTasksAssembly)' != ''">
+    <GenerateSharpFlareWorkerTask
+      AssemblyName="$(AssemblyName)"
+      TargetDir="$(PublishDir)"
+      WorkerOutputDir="$(SharpFlareWorkerOutputDir)"
+      SharpFlareHostScriptPath="$(_SharpFlareHostScriptPath)"
+      SharpFlareWasiRuntimeScriptPath="$(_SharpFlareWasiRuntimeScriptPath)"
+      RuntimeFlavor="wasi" />
   </Target>
 
   <Target Name="SharpFlareCleanWorker" AfterTargets="Clean">

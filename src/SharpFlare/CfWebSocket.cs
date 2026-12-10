@@ -50,7 +50,7 @@ public sealed class CfWebSocket : IDisposable
         throw new PlatformNotSupportedException("JSObject Handle is only available inside the Cloudflare Workers WebAssembly runtime.");
     }
 
-    internal CfWebSocket(DesktopJsHandle nativeHandle)
+    internal CfWebSocket(HostHandle nativeHandle)
     {
         NativeHandle = nativeHandle ?? throw new ArgumentNullException(nameof(nativeHandle));
     }

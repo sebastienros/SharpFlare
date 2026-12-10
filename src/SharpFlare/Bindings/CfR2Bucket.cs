@@ -126,7 +126,7 @@ public sealed class CfR2Object : IDisposable
 
     public JSObject Handle => throw new PlatformNotSupportedException("JSObject Handle is only available inside the Cloudflare Workers WebAssembly runtime.");
 
-    internal CfR2Object(DesktopJsHandle nativeHandle)
+    internal CfR2Object(HostHandle nativeHandle)
     {
         NativeHandle = nativeHandle ?? throw new ArgumentNullException(nameof(nativeHandle));
         var metaJson = CfInterop.R2ObjectMetadataJson(nativeHandle);
@@ -215,7 +215,7 @@ public sealed class CfR2Bucket : IDisposable
 
     public JSObject Handle => throw new PlatformNotSupportedException("JSObject Handle is only available inside the Cloudflare Workers WebAssembly runtime.");
 
-    internal CfR2Bucket(DesktopJsHandle nativeHandle)
+    internal CfR2Bucket(HostHandle nativeHandle)
     {
         NativeHandle = nativeHandle ?? throw new ArgumentNullException(nameof(nativeHandle));
     }

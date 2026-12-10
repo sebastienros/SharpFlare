@@ -1,4 +1,4 @@
-#if !NETWASM
+#if !NETWASM && !SHARPFLARE_WASI
 namespace SharpFlare.Interop;
 
 internal sealed class DesktopJsHandle : IDisposable

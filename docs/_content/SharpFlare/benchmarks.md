@@ -75,6 +75,7 @@ Cloudflare's Workers platform documentation emphasizes five operational metrics:
 ./scripts/pack.sh
 cd benchmarks/rust-worker && worker-build --release && cd ../..
 dotnet build benchmarks/csharp-worker/BenchCSharpWorker.csproj -c Release
+dotnet build benchmarks/csharp-wasi-worker/BenchCSharpWasiWorker.csproj -c Release
 node benchmarks/run-benchmarks.mjs
 ```
 

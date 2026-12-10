@@ -1,15 +1,22 @@
 <Project Sdk="NetWasm.Sdk">
   <PropertyGroup>
+    <_SharpFlareHostSdkMajor>$([System.String]::Copy('$(NETCoreSdkVersion)').Split('.')[0])</_SharpFlareHostSdkMajor>
     <TargetFrameworks>net10.0;net10.0-netwasm</TargetFrameworks>
+    <TargetFrameworks Condition="'$(_SharpFlareHostSdkMajor)' != '' AND $([MSBuild]::VersionGreaterThanOrEquals('$(_SharpFlareHostSdkMajor).0', '12.0'))">$(TargetFrameworks);net12.0-wasi</TargetFrameworks>
+    <BeforeTargetFrameworkInferenceTargets>$(MSBuildThisFileDirectory)..\SharpFlare.Sdk\Sdk\SharpFlare.Wasi.Tfm.props;$(BeforeTargetFrameworkInferenceTargets)</BeforeTargetFrameworkInferenceTargets>
     <OutputType>Library</OutputType>
     <PackageId>SharpFlare</PackageId>
     <Description>Idiomatic .NET / C# runtime library for Cloudflare Workers, providing full access to Cloudflare bindings (Secrets, Vars, KV, R2, D1, Queues, Durable Objects, Service Bindings, Workers AI, Vectorize, Hyperdrive, Cache, WebSockets, Streaming, Sockets, Cron Triggers, and Tail Workers) plus desktop unit-testing doubles.</Description>
-    <PackageTags>cloudflare;workers;wasm;webassembly;dotnet;csharp;serverless;edge</PackageTags>
+    <PackageTags>cloudflare;workers;wasm;webassembly;wasi;dotnet;csharp;serverless;edge</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591;CA1416</NoWarn>
   </PropertyGroup>
 
-  <ItemGroup Condition="'$(NetWasmGuestFramework)' == 'true'">
+  <PropertyGroup Condition="$(TargetFramework.ToLowerInvariant().Contains('-wasi'))">
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(NetWasmGuestFramework)' == 'true' OR $(TargetFramework.ToLowerInvariant().Contains('-wasi'))">
     <Compile Remove="Testing\**\*.cs" />
     <Compile Remove="Interop\DesktopJsHandle.cs" />
     <Compile Remove="Interop\CfInterop.Desktop.cs" />

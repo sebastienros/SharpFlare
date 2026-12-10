@@ -35,7 +35,7 @@ public sealed class CfHeaders : IEnumerable<KeyValuePair<string, string>>, IDisp
         NativeHandle = CfInterop.HeadersCreate();
     }
 
-    internal CfHeaders(DesktopJsHandle nativeHandle)
+    internal CfHeaders(HostHandle nativeHandle)
     {
         NativeHandle = nativeHandle ?? throw new ArgumentNullException(nameof(nativeHandle));
     }

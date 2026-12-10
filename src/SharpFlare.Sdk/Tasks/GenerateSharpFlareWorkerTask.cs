@@ -20,16 +20,24 @@ public sealed class GenerateSharpFlareWorkerTask : Microsoft.Build.Utilities.Tas
     [Required]
     public string WorkerOutputDir { get; set; } = string.Empty;
 
-    [Required]
     public string NetWasmHostingRoot { get; set; } = string.Empty;
 
     [Required]
     public string SharpFlareHostScriptPath { get; set; } = string.Empty;
 
+    public string SharpFlareWasiRuntimeScriptPath { get; set; } = string.Empty;
+
+    public string RuntimeFlavor { get; set; } = "netwasm";
+
     public override bool Execute()
     {
         try
         {
+            if (string.Equals(RuntimeFlavor, "wasi", StringComparison.OrdinalIgnoreCase))
+            {
+                return ExecuteWasi();
+            }
+
             var wasmSrc = Path.Combine(TargetDir, $"{AssemblyName}.wasm");
             var adapterSrc = Path.Combine(TargetDir, $"{AssemblyName}.netwasm.raw-adapter.mjs");
             var interopSrc = Path.Combine(TargetDir, "interop.json");
@@ -55,7 +63,7 @@ public sealed class GenerateSharpFlareWorkerTask : Microsoft.Build.Utilities.Tas
                 Log.LogError($"SharpFlare: Expected NetWasm runtime layout '{layoutSrc}' was not found.");
                 return false;
             }
-            if (!Directory.Exists(NetWasmHostingRoot))
+            if (string.IsNullOrWhiteSpace(NetWasmHostingRoot) || !Directory.Exists(NetWasmHostingRoot))
             {
                 Log.LogError($"SharpFlare: NetWasm hosting root '{NetWasmHostingRoot}' was not found.");
                 return false;
@@ -67,6 +75,12 @@ public sealed class GenerateSharpFlareWorkerTask : Microsoft.Build.Utilities.Tas
             }
 
             Directory.CreateDirectory(WorkerOutputDir);
+            var staleWasiRuntime = Path.Combine(WorkerOutputDir, "sharpflare-wasi-runtime.mjs");
+            if (File.Exists(staleWasiRuntime))
+            {
+                File.Delete(staleWasiRuntime);
+            }
+
             var netwasmDestDir = Path.Combine(WorkerOutputDir, "netwasm");
             Directory.CreateDirectory(netwasmDestDir);
 
@@ -129,11 +143,11 @@ public sealed class GenerateSharpFlareWorkerTask : Microsoft.Build.Utilities.Tas
             WriteIfChanged(Path.Combine(WorkerOutputDir, "shim.mjs"), shim);
 
             var wasmSize = wasmBytes.LongLength;
-            var manifest = BuildManifest(AssemblyName, wasmSize, hasFetch, hasScheduled, hasQueue, hasTail, durableObjects);
+            var manifest = BuildManifest(AssemblyName, "netwasm", wasmSize, hasFetch, hasScheduled, hasQueue, hasTail, durableObjects);
             WriteIfChanged(Path.Combine(WorkerOutputDir, "sharpflare-manifest.json"), manifest);
 
             Log.LogMessage(MessageImportance.High,
-                $"SharpFlare: Emitted Cloudflare Worker bundle to '{WorkerOutputDir}' ({wasmSize / 1024.0:F1} KB wasm; handlers: {DescribeHandlers(hasFetch, hasScheduled, hasQueue, hasTail, durableObjects)}).");
+                $"SharpFlare: Emitted Cloudflare Worker bundle [netwasm] to '{WorkerOutputDir}' ({wasmSize / 1024.0:F1} KB wasm; handlers: {DescribeHandlers(hasFetch, hasScheduled, hasQueue, hasTail, durableObjects)}).");
 
             return true;
         }
@@ -142,6 +156,102 @@ public sealed class GenerateSharpFlareWorkerTask : Microsoft.Build.Utilities.Tas
             Log.LogErrorFromException(ex, showStackTrace: true);
             return false;
         }
+    }
+
+    private bool ExecuteWasi()
+    {
+        var wasmSrc = Path.Combine(TargetDir, $"{AssemblyName}.wasm");
+        if (!File.Exists(wasmSrc))
+        {
+            var bareWasmSrc = Path.Combine(TargetDir, AssemblyName);
+            if (File.Exists(bareWasmSrc))
+            {
+                wasmSrc = bareWasmSrc;
+            }
+            else
+            {
+                Log.LogError($"SharpFlare: Expected NativeAOT WASI output '{wasmSrc}' was not found.");
+                return false;
+            }
+        }
+
+        if (!File.Exists(SharpFlareHostScriptPath))
+        {
+            Log.LogError($"SharpFlare: Host script '{SharpFlareHostScriptPath}' was not found.");
+            return false;
+        }
+
+        var wasiRuntimePath = !string.IsNullOrWhiteSpace(SharpFlareWasiRuntimeScriptPath)
+            ? SharpFlareWasiRuntimeScriptPath
+            : Path.Combine(Path.GetDirectoryName(SharpFlareHostScriptPath) ?? string.Empty, "sharpflare-wasi-runtime.mjs");
+
+        if (!File.Exists(wasiRuntimePath))
+        {
+            Log.LogError($"SharpFlare: WASI runtime script '{wasiRuntimePath}' was not found.");
+            return false;
+        }
+
+        Directory.CreateDirectory(WorkerOutputDir);
+
+        // Clean up any stale NetWasm artifacts if the project switched TFM from net10.0-netwasm to net12.0-wasi.
+        var staleNetWasmDir = Path.Combine(WorkerOutputDir, "netwasm");
+        if (Directory.Exists(staleNetWasmDir))
+        {
+            Directory.Delete(staleNetWasmDir, recursive: true);
+        }
+        foreach (var staleFile in new[]
+        {
+            Path.Combine(WorkerOutputDir, $"{AssemblyName}.raw-adapter.mjs"),
+            Path.Combine(WorkerOutputDir, "interop.json"),
+            Path.Combine(WorkerOutputDir, "runtime-layout.json"),
+        })
+        {
+            if (File.Exists(staleFile))
+            {
+                File.Delete(staleFile);
+            }
+        }
+
+        CopyIfChanged(wasmSrc, Path.Combine(WorkerOutputDir, $"{AssemblyName}.wasm"));
+        CopyIfChanged(SharpFlareHostScriptPath, Path.Combine(WorkerOutputDir, "sharpflare-host.mjs"));
+        CopyIfChanged(wasiRuntimePath, Path.Combine(WorkerOutputDir, "sharpflare-wasi-runtime.mjs"));
+
+        var wasmBytes = File.ReadAllBytes(wasmSrc);
+        var exportNames = ExtractWasmExportNames(wasmBytes);
+
+        var hasFetch = exportNames.Contains("sharpflare_fetch");
+        var hasScheduled = exportNames.Contains("sharpflare_scheduled");
+        var hasQueue = exportNames.Contains("sharpflare_queue");
+        var hasTail = exportNames.Contains("sharpflare_tail");
+
+        var durableObjects = new List<string>();
+        const string doCreatePrefix = "sharpflare_do_create_";
+        foreach (var name in exportNames.OrderBy(n => n, StringComparer.Ordinal))
+        {
+            if (name.StartsWith(doCreatePrefix, StringComparison.Ordinal))
+            {
+                durableObjects.Add(name.Substring(doCreatePrefix.Length));
+            }
+        }
+
+        var shim = BuildWasiShim(
+            AssemblyName,
+            hasFetch,
+            hasScheduled,
+            hasQueue,
+            hasTail,
+            durableObjects,
+            exportNames);
+        WriteIfChanged(Path.Combine(WorkerOutputDir, "shim.mjs"), shim);
+
+        var wasmSize = wasmBytes.LongLength;
+        var manifest = BuildManifest(AssemblyName, "dotnet-wasi", wasmSize, hasFetch, hasScheduled, hasQueue, hasTail, durableObjects);
+        WriteIfChanged(Path.Combine(WorkerOutputDir, "sharpflare-manifest.json"), manifest);
+
+        Log.LogMessage(MessageImportance.High,
+            $"SharpFlare: Emitted Cloudflare Worker bundle [dotnet-wasi] to '{WorkerOutputDir}' ({wasmSize / 1024.0:F1} KB wasm; handlers: {DescribeHandlers(hasFetch, hasScheduled, hasQueue, hasTail, durableObjects)}).");
+
+        return true;
     }
 
     internal static bool ShouldExcludeHostingModule(string filePath, string fileName)
@@ -301,7 +411,74 @@ public sealed class GenerateSharpFlareWorkerTask : Microsoft.Build.Utilities.Tas
         return true;
     }
 
-    private static bool TryReadUtf8String(byte[] bytes, ref int pos, int limit, out string value)
+    internal static HashSet<string> ExtractWasmExportNames(byte[] wasmBytes)
+    {
+        var exports = new HashSet<string>(StringComparer.Ordinal);
+        try
+        {
+            if (wasmBytes is null || wasmBytes.Length < 8)
+            {
+                return exports;
+            }
+
+            if (wasmBytes[0] != 0x00 || wasmBytes[1] != 0x61 || wasmBytes[2] != 0x73 || wasmBytes[3] != 0x6D
+                || wasmBytes[4] != 0x01 || wasmBytes[5] != 0x00 || wasmBytes[6] != 0x00 || wasmBytes[7] != 0x00)
+            {
+                return exports;
+            }
+
+            var pos = 8;
+            while (pos < wasmBytes.Length)
+            {
+                var sectionId = wasmBytes[pos++];
+                if (!TryReadLebU32(wasmBytes, ref pos, out var sectionSize))
+                {
+                    break;
+                }
+                if (sectionSize > (uint)(wasmBytes.Length - pos))
+                {
+                    break;
+                }
+
+                var sectionEnd = pos + (int)sectionSize;
+                if (sectionId == 7) // Export section
+                {
+                    if (TryReadLebU32(wasmBytes, ref pos, out var count))
+                    {
+                        for (uint i = 0; i < count && pos < sectionEnd; i++)
+                        {
+                            if (!TryReadUtf8String(wasmBytes, ref pos, sectionEnd, out var exportName))
+                            {
+                                break;
+                            }
+                            if (pos >= sectionEnd)
+                            {
+                                break;
+                            }
+                            var kind = wasmBytes[pos++];
+                            if (!TryReadLebU32(wasmBytes, ref pos, out _))
+                            {
+                                break;
+                            }
+                            if (kind == 0x00) // Function export
+                            {
+                                exports.Add(exportName);
+                            }
+                        }
+                    }
+                    break;
+                }
+                pos = sectionEnd;
+            }
+        }
+        catch
+        {
+            // Return whatever was parsed safely
+        }
+        return exports;
+    }
+
+    internal static bool TryReadUtf8String(byte[] bytes, ref int pos, int limit, out string value)
     {
         value = string.Empty;
         if (!TryReadLebU32(bytes, ref pos, out var len))
@@ -317,7 +494,7 @@ public sealed class GenerateSharpFlareWorkerTask : Microsoft.Build.Utilities.Tas
         return true;
     }
 
-    private static bool TryReadLebU32(byte[] bytes, ref int pos, out uint value)
+    internal static bool TryReadLebU32(byte[] bytes, ref int pos, out uint value)
     {
         value = 0;
         var shift = 0;
@@ -701,8 +878,203 @@ public sealed class GenerateSharpFlareWorkerTask : Microsoft.Build.Utilities.Tas
         return sb.ToString();
     }
 
+    private static string BuildWasiShim(
+        string assemblyName,
+        bool hasFetch,
+        bool hasScheduled,
+        bool hasQueue,
+        bool hasTail,
+        List<string> durableObjects,
+        HashSet<string> exportNames)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("// <auto-generated by SharpFlare.Sdk (.NET NativeAOT WASI) />");
+        sb.AppendLine($"import wasmModule from \"./{assemblyName}.wasm\";");
+        sb.AppendLine("import { createSharpFlareHost } from \"./sharpflare-host.mjs\";");
+        sb.AppendLine("import { createConsoleChannel, openSharpFlareWasiSession } from \"./sharpflare-wasi-runtime.mjs\";");
+        sb.AppendLine();
+        sb.AppendLine("const stdoutChannel = createConsoleChannel((line) => console.log(line));");
+        sb.AppendLine("const stderrChannel = createConsoleChannel((line) => console.error(line));");
+        sb.AppendLine("function flushConsole() {");
+        sb.AppendLine("  stdoutChannel.flush();");
+        sb.AppendLine("  stderrChannel.flush();");
+        sb.AppendLine("}");
+        sb.AppendLine();
+        sb.AppendLine("let sessionPromise = null;");
+        sb.AppendLine();
+        sb.AppendLine("export function getSharpFlareSession() {");
+        sb.AppendLine("  if (!sessionPromise) {");
+        sb.AppendLine("    sessionPromise = Promise.resolve().then(() => openSharpFlareWasiSession({");
+        sb.AppendLine("      wasmModule,");
+        sb.AppendLine("      createSharpFlareHost,");
+        sb.AppendLine("      stdoutChannel,");
+        sb.AppendLine("      stderrChannel,");
+        sb.AppendLine("    })).catch((err) => {");
+        sb.AppendLine("      flushConsole();");
+        sb.AppendLine("      sessionPromise = null;");
+        sb.AppendLine("      throw err;");
+        sb.AppendLine("    });");
+        sb.AppendLine("  }");
+        sb.AppendLine("  return sessionPromise;");
+        sb.AppendLine("}");
+        sb.AppendLine();
+
+        sb.AppendLine("const worker = {};");
+        if (hasFetch)
+        {
+            sb.AppendLine("worker.fetch = async function fetch(request, env, ctx) {");
+            sb.AppendLine("  try {");
+            sb.AppendLine("    const session = await getSharpFlareSession();");
+            sb.AppendLine("    return await session.fetch(request, env, ctx);");
+            sb.AppendLine("  } finally {");
+            sb.AppendLine("    flushConsole();");
+            sb.AppendLine("  }");
+            sb.AppendLine("};");
+        }
+        if (hasScheduled)
+        {
+            sb.AppendLine("worker.scheduled = async function scheduled(controller, env, ctx) {");
+            sb.AppendLine("  try {");
+            sb.AppendLine("    const session = await getSharpFlareSession();");
+            sb.AppendLine("    await session.scheduled(controller, env, ctx);");
+            sb.AppendLine("  } finally {");
+            sb.AppendLine("    flushConsole();");
+            sb.AppendLine("  }");
+            sb.AppendLine("};");
+        }
+        if (hasQueue)
+        {
+            sb.AppendLine("worker.queue = async function queue(batch, env, ctx) {");
+            sb.AppendLine("  try {");
+            sb.AppendLine("    const session = await getSharpFlareSession();");
+            sb.AppendLine("    await session.queue(batch, env, ctx);");
+            sb.AppendLine("  } finally {");
+            sb.AppendLine("    flushConsole();");
+            sb.AppendLine("  }");
+            sb.AppendLine("};");
+        }
+        if (hasTail)
+        {
+            sb.AppendLine("worker.tail = async function tail(events, env, ctx) {");
+            sb.AppendLine("  try {");
+            sb.AppendLine("    const session = await getSharpFlareSession();");
+            sb.AppendLine("    await session.tail(events, env, ctx);");
+            sb.AppendLine("  } finally {");
+            sb.AppendLine("    flushConsole();");
+            sb.AppendLine("  }");
+            sb.AppendLine("};");
+        }
+        sb.AppendLine("export default worker;");
+        sb.AppendLine();
+
+        if (durableObjects.Count > 0)
+        {
+            sb.AppendLine("const doFinalizer = new FinalizationRegistry(({ releaseExport, id }) => {");
+            sb.AppendLine("  if (!sessionPromise) return;");
+            sb.AppendLine("  sessionPromise");
+            sb.AppendLine("    .then((s) => { s.releaseDurableObject(releaseExport, id); })");
+            sb.AppendLine("    .catch(() => {});");
+            sb.AppendLine("});");
+            sb.AppendLine();
+        }
+
+        foreach (var doName in durableObjects)
+        {
+            var hasDoFetch = exportNames.Contains($"sharpflare_do_fetch_{doName}");
+            var hasDoAlarm = exportNames.Contains($"sharpflare_do_alarm_{doName}");
+            var hasDoWsMsg = exportNames.Contains($"sharpflare_do_ws_message_{doName}");
+            var hasDoWsClose = exportNames.Contains($"sharpflare_do_ws_close_{doName}");
+            var hasDoWsError = exportNames.Contains($"sharpflare_do_ws_error_{doName}");
+
+            sb.AppendLine($"export class {doName} {{");
+            sb.AppendLine("  constructor(state, env) {");
+            sb.AppendLine("    this._state = state;");
+            sb.AppendLine("    this._env = env;");
+            sb.AppendLine("    this._idPromise = null;");
+            sb.AppendLine("  }");
+            sb.AppendLine("  async _ensureInstance() {");
+            sb.AppendLine("    const session = await getSharpFlareSession();");
+            sb.AppendLine("    if (!this._idPromise) {");
+            sb.AppendLine("      const state = this._state;");
+            sb.AppendLine("      const env = this._env;");
+            sb.AppendLine("      this._state = null;");
+            sb.AppendLine("      this._env = null;");
+            sb.AppendLine($"      this._idPromise = Promise.resolve(session.createDurableObject(\"sharpflare_do_create_{doName}\", state, env))");
+            sb.AppendLine("        .then((id) => {");
+            sb.AppendLine($"          doFinalizer.register(this, {{ releaseExport: \"sharpflare_do_release_{doName}\", id }});");
+            sb.AppendLine("          return id;");
+            sb.AppendLine("        });");
+            sb.AppendLine("    }");
+            sb.AppendLine("    const id = await this._idPromise;");
+            sb.AppendLine("    return { session, id };");
+            sb.AppendLine("  }");
+
+            if (hasDoFetch)
+            {
+                sb.AppendLine("  async fetch(request) {");
+                sb.AppendLine("    try {");
+                sb.AppendLine("      const { session, id } = await this._ensureInstance();");
+                sb.AppendLine($"      return await session.durableObjectFetch(\"sharpflare_do_fetch_{doName}\", id, request);");
+                sb.AppendLine("    } finally {");
+                sb.AppendLine("      flushConsole();");
+                sb.AppendLine("    }");
+                sb.AppendLine("  }");
+            }
+            if (hasDoAlarm)
+            {
+                sb.AppendLine("  async alarm() {");
+                sb.AppendLine("    try {");
+                sb.AppendLine("      const { session, id } = await this._ensureInstance();");
+                sb.AppendLine($"      await session.durableObjectAlarm(\"sharpflare_do_alarm_{doName}\", id);");
+                sb.AppendLine("    } finally {");
+                sb.AppendLine("      flushConsole();");
+                sb.AppendLine("    }");
+                sb.AppendLine("  }");
+            }
+            if (hasDoWsMsg)
+            {
+                sb.AppendLine("  async webSocketMessage(ws, message) {");
+                sb.AppendLine("    try {");
+                sb.AppendLine("      const { session, id } = await this._ensureInstance();");
+                sb.AppendLine($"      await session.durableObjectWsMessage(\"sharpflare_do_ws_message_{doName}\", id, ws, message);");
+                sb.AppendLine("    } finally {");
+                sb.AppendLine("      flushConsole();");
+                sb.AppendLine("    }");
+                sb.AppendLine("  }");
+            }
+            if (hasDoWsClose)
+            {
+                sb.AppendLine("  async webSocketClose(ws, code, reason, wasClean) {");
+                sb.AppendLine("    try {");
+                sb.AppendLine("      const { session, id } = await this._ensureInstance();");
+                sb.AppendLine($"      await session.durableObjectWsClose(\"sharpflare_do_ws_close_{doName}\", id, ws, code, reason ?? \"\", Boolean(wasClean));");
+                sb.AppendLine("    } finally {");
+                sb.AppendLine("      flushConsole();");
+                sb.AppendLine("    }");
+                sb.AppendLine("  }");
+            }
+            if (hasDoWsError)
+            {
+                sb.AppendLine("  async webSocketError(ws, error) {");
+                sb.AppendLine("    try {");
+                sb.AppendLine("      const { session, id } = await this._ensureInstance();");
+                sb.AppendLine($"      await session.durableObjectWsError(\"sharpflare_do_ws_error_{doName}\", id, ws, String(error ?? \"WebSocket error\"));");
+                sb.AppendLine("    } finally {");
+                sb.AppendLine("      flushConsole();");
+                sb.AppendLine("    }");
+                sb.AppendLine("  }");
+            }
+
+            sb.AppendLine("}");
+            sb.AppendLine();
+        }
+
+        return sb.ToString();
+    }
+
     private static string BuildManifest(
         string assemblyName,
+        string runtime,
         long wasmSize,
         bool hasFetch,
         bool hasScheduled,
@@ -720,6 +1092,7 @@ public sealed class GenerateSharpFlareWorkerTask : Microsoft.Build.Utilities.Tas
         return $$"""
         {
           "assemblyName": "{{assemblyName}}",
+          "runtime": "{{runtime}}",
           "wasmFile": "{{assemblyName}}.wasm",
           "wasmSizeBytes": {{wasmSize}},
           "entrypoint": "shim.mjs",

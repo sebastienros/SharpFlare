@@ -25,7 +25,7 @@ public sealed class CfAi : IDisposable
 
     public JSObject Handle => throw new PlatformNotSupportedException("JSObject Handle is only available inside the Cloudflare Workers WebAssembly runtime.");
 
-    internal CfAi(DesktopJsHandle nativeHandle)
+    internal CfAi(HostHandle nativeHandle)
     {
         NativeHandle = nativeHandle ?? throw new ArgumentNullException(nameof(nativeHandle));
     }

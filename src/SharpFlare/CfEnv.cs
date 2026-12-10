@@ -32,7 +32,7 @@ public sealed class CfEnv : IDisposable
         throw new PlatformNotSupportedException("JSObject Handle is only available inside the Cloudflare Workers WebAssembly runtime.");
     }
 
-    internal CfEnv(DesktopJsHandle nativeHandle)
+    internal CfEnv(HostHandle nativeHandle)
     {
         NativeHandle = nativeHandle ?? throw new ArgumentNullException(nameof(nativeHandle));
     }

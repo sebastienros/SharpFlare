@@ -108,15 +108,21 @@ public sealed class Worker : WorkerEntrypoint
 }
 ```
 
-Your entire `.csproj` is just 5 lines:
+Your entire `.csproj` is just 5 lines — and you can choose between **NetWasm** (`net10.0-netwasm`, default) or **.NET 12 NativeAOT WASI** (`net12.0-wasi`) simply by switching `<TargetFramework>`:
 
 ```xml
 <Project Sdk="SharpFlare.Sdk">
   <PropertyGroup>
+    <!-- Option A (default): NetWasm — ultra-small binaries (~165 KB–880 KB raw / ~65–290 KB gzip) -->
     <TargetFramework>net10.0-netwasm</TargetFramework>
+
+    <!-- Option B (experimental): .NET 12 NativeAOT WASI — full NativeAOT reflection/BCL parity, ~2.2 MB raw (~800 KB gzip), ~13 MB RAM, 100% MIT toolchain -->
+    <!-- <TargetFramework>net12.0-wasi</TargetFramework> -->
   </PropertyGroup>
 </Project>
 ```
+
+> **Note for `net12.0-wasi`:** Requires a daily [.NET 12 SDK](https://github.com/dotnet/sdk) and the `dotnet12` daily NuGet feed (`https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet12/nuget/v3/index.json`). `SharpFlare.Sdk` automatically configures NativeAOT WASI reactor linking, 1 MB stack / 4 MB GC segment tuning, and downloads/caches `wasi-sdk` under `~/.wasi-sdk/` if `WASI_SDK_PATH` is not set.
 
 ### 4. Build & Run Locally with Wrangler (`workerd`)
 
@@ -124,12 +130,38 @@ Your entire `.csproj` is just 5 lines:
 npx wrangler dev      # fast Debug build + watch_dir on src/
 ```
 
-Or deploy directly to Cloudflare (automatically switches to `Release` with `wasm-opt -Oz`):
+Or deploy directly to Cloudflare (automatically switches to `Release` with `wasm-opt -Oz` / NativeAOT strip):
 
 ```bash
 npx wrangler deploy
 # or: dotnet build -t:WranglerDeploy
 ```
+
+---
+
+## Choosing a WebAssembly Runtime (`net10.0-netwasm` vs `net12.0-wasi`)
+
+Both targets compile the exact same SharpFlare C# API (`[Worker]`, `[DurableObject]`, `CfRouter`, `CfEnv`, and all bindings) ahead-of-time to standalone WebAssembly — switch `<TargetFramework>` anytime to pick the trade-off that fits your Worker:
+
+| Capability | `net10.0-netwasm` (NetWasm, default) | `net12.0-wasi` (.NET 12 NativeAOT WASI) |
+| :--- | :--- | :--- |
+| **SDK & BCL** | .NET 10 GA + custom trimmed `NetWasm.CoreLib` | Daily .NET 12 SDK + official `dotnet/runtime` `System.Private.CoreLib` |
+| **Gzipped upload size** | **~65–306 KB** (~10–45× under 3 MB Free limit) | **~550–750 KB** (~4–5.5× under 3 MB Free limit; only **8.7 KB** gzip JS) |
+| **Isolate memory** | ~6–8 MB | **~13.6–13.9 MB** (1 MB stack + 4 MB GC segment) |
+| **Reflection (`System.Reflection`)** | Stripped / unsupported | **Full NativeAOT reflection** (`GetProperties`, `Activator`, attributes, `[DynamicallyAccessedMembers]`) |
+| **`Expression.Compile()`** | Unsupported | **Supported** via built-in expression interpreter (`LightCompiler`) |
+| **NuGet ecosystem** | Source-gen / zero-reflection libraries only | **Standard NativeAOT NuGet libraries** (`Microsoft.Extensions.DI/Options/Config`, `FluentValidation`, `Polly`, `GZip`/`Brotli`/`Zstd`, `System.Data.Common`) |
+| **Static C / C++ `.a` linking** | Unsupported | **Supported** via `wasi-sdk` (`<NativeLibrary Include="libfoo.a" />`) |
+| **Release AOT build time** | ~60–86 s (`wasm-opt -Oz`) | **~15 s** (~1.7 s incremental) |
+| **Toolchain license** | NetWasm Community License 1.0 (free < 250 employees & < $10M revenue) | **100% OSI open source** (`MIT` + `Apache-2.0 WITH LLVM-exception`) |
+
+**What about SQLite and Entity Framework Core?**
+- **On `net10.0-netwasm`:** EF Core, `System.Data.Common` ORMs, and native C `sqlite3` archives cannot compile or run due to stripped reflection, expression trees, and managed-only linking.
+- **On `net12.0-wasi`:**
+  - **In-memory native C SQLite (`Microsoft.Data.Sqlite`)**: Because `net12.0-wasi` links via `wasi-sdk`, you can statically link a `wasm32-wasip2`-compiled `libe_sqlite3.a` and run `Microsoft.Data.Sqlite` against `Data Source=:memory:` (e.g., querying embedded read-only lookup snapshots or per-request SQL transforms — note that Cloudflare `workerd` has no persistent POSIX disk).
+  - **Persistent Cloudflare SQLite (D1 & Durable Objects SQLite)**: Persistent SQLite on Workers lives in Cloudflare's host bindings (`env.GetD1(...)` and `State.Storage.Sql`) rather than C `sqlite3*` file handles. Because `net12.0-wasi` ships the full `System.Data.Common` (`DbConnection`, `DbCommand`, `DbDataReader`) BCL and NativeAOT reflection, wrapping D1 or Durable Object SQLite in an ADO.NET `DbConnection` unlocks AOT-ready ADO.NET data mappers today — and provides the runtime foundation for EF Core as EF Core 12's NativeAOT precompiled-query pipeline matures (EF Core's NativeAOT mode is currently experimental in EF Core 10 and targeted for production readiness in EF Core 12).
+
+See **[Choosing a Runtime](docs/_content/SharpFlare/guide/runtimes.md)** for the complete feature & library compatibility guide.
 
 ---
 
@@ -202,6 +234,7 @@ Full guides, Cloudflare API references, Worker recipes, benchmarks, limitations,
 **https://sebastienros.github.io/SharpFlare/**
 
 - [Getting Started](https://sebastienros.github.io/SharpFlare/guide/getting-started/)
+- [Choosing a Runtime (`net10.0-netwasm` vs `net12.0-wasi`)](https://sebastienros.github.io/SharpFlare/guide/runtimes/)
 - [Architecture](https://sebastienros.github.io/SharpFlare/guide/architecture/)
 - [Developing Locally](https://sebastienros.github.io/SharpFlare/guide/developing/), [Unit & Integration Testing](https://sebastienros.github.io/SharpFlare/guide/testing/), & [Deploying to Cloudflare](https://sebastienros.github.io/SharpFlare/guide/deploying/)
 - [Worker Types (HTTP, Cron, Durable Objects, Queues, Service Bindings, WebSockets, Tail)](https://sebastienros.github.io/SharpFlare/workers/)
@@ -209,7 +242,7 @@ Full guides, Cloudflare API references, Worker recipes, benchmarks, limitations,
 - [API Reference](https://sebastienros.github.io/SharpFlare/api/)
 - [Benchmarks](https://sebastienros.github.io/SharpFlare/benchmarks/)
 - [Limitations](https://sebastienros.github.io/SharpFlare/guide/limitations/)
-- [Licensing (MIT + NetWasm Community License 1.0)](https://sebastienros.github.io/SharpFlare/guide/licensing/)
+- [Licensing (MIT + NetWasm / .NET 12 WASI)](https://sebastienros.github.io/SharpFlare/guide/licensing/)
 
 Build or preview the Douze documentation site (including the generated API reference) locally:
 
@@ -225,7 +258,8 @@ douze -s docs --plain   # builds docs/_site/SharpFlare
 ## Licensing
 
 - **SharpFlare** (`SharpFlare`, `SharpFlare.Sdk`, `SharpFlare.Templates`, samples, docs, and artwork) is licensed under the **[MIT License](LICENSE)**.
-- **NetWasm** (the underlying WebAssembly compiler toolchain restored via `NetWasm.Sdk`) uses a **split license**:
+- **`.NET 12 NativeAOT WASI` (`net12.0-wasi`)**: uses the official `dotnet/runtime` NativeAOT toolchain and `wasi-sdk`, both of which are **100% OSI-approved open source (MIT / Apache 2.0 with LLVM Exceptions)** with no organization size or revenue restrictions.
+- **NetWasm (`net10.0-netwasm`)**: uses a **split license**:
   - **Compiler & build tooling (`NetWasm.Sdk`, `nwc`, `NetWasm.Toolchain`, `NetWasm.HostTools.*`)**: governed by the **[NetWasm Community License 1.0](https://github.com/zion-sati/netwasm)** — a **source-available** license (not an OSI-approved open-source license). It is free for personal/non-commercial use, education, OSI-licensed open-source work, 30-day non-production evaluation, and **Qualifying Organizations** (non-government, **< 250 employees** AND **< USD $10M annual revenue**, including affiliates). Larger organizations, government entities, and commercial offerings bundling/hosting the compiler require a commercial license or [GitHub Sponsors Commercial Grant](https://github.com/sponsors/zion-sati).
   - **Compiled output & runtime libraries**: NetWasm claims **no license inheritance** over compiled `.wasm` modules (you own and license your Workers under terms of your choice), and `NetWasm.CoreLib` / `NetWasm.Hosting` / runtime libraries carry **MIT** / **Apache 2.0** licenses.
 

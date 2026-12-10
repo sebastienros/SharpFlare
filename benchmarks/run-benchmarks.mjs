@@ -348,7 +348,8 @@ async function main() {
 
   results.runtimes.typescript = await benchmarkRuntime("TypeScript (V8 JS)", path.join(rootDir, "benchmarks", "ts-worker"), 18900);
   results.runtimes.rust = await benchmarkRuntime("Rust (Wasm)", path.join(rootDir, "benchmarks", "rust-worker"), 18940);
-  results.runtimes.csharp = await benchmarkRuntime("SharpFlare (C# Wasm)", path.join(rootDir, "benchmarks", "csharp-worker"), 18980);
+  results.runtimes.csharp = await benchmarkRuntime("SharpFlare (NetWasm)", path.join(rootDir, "benchmarks", "csharp-worker"), 18980);
+  results.runtimes.csharpWasi = await benchmarkRuntime("SharpFlare (.NET 12 WASI)", path.join(rootDir, "benchmarks", "csharp-wasi-worker"), 19020);
 
   const outPath = path.join(rootDir, "benchmarks", "results.json");
   fs.writeFileSync(outPath, JSON.stringify(results, null, 2) + "\n");

@@ -32,7 +32,7 @@ public sealed class CfBodyStream : IDisposable
         throw new PlatformNotSupportedException("JSObject Handle is only available inside the Cloudflare Workers WebAssembly runtime.");
     }
 
-    internal CfBodyStream(DesktopJsHandle nativeHandle)
+    internal CfBodyStream(HostHandle nativeHandle)
     {
         NativeHandle = nativeHandle ?? throw new ArgumentNullException(nameof(nativeHandle));
     }

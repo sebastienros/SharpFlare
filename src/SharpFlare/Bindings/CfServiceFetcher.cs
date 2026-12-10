@@ -24,7 +24,7 @@ public sealed class CfServiceFetcher : IDisposable
 
     public JSObject Handle => throw new PlatformNotSupportedException("JSObject Handle is only available inside the Cloudflare Workers WebAssembly runtime.");
 
-    internal CfServiceFetcher(DesktopJsHandle nativeHandle)
+    internal CfServiceFetcher(HostHandle nativeHandle)
     {
         NativeHandle = nativeHandle ?? throw new ArgumentNullException(nameof(nativeHandle));
     }

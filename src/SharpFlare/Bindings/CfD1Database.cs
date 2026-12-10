@@ -174,7 +174,7 @@ public sealed class CfD1Database : IDisposable
 
     public JSObject Handle => throw new PlatformNotSupportedException("JSObject Handle is only available inside the Cloudflare Workers WebAssembly runtime.");
 
-    internal CfD1Database(DesktopJsHandle nativeHandle)
+    internal CfD1Database(HostHandle nativeHandle)
     {
         NativeHandle = nativeHandle ?? throw new ArgumentNullException(nameof(nativeHandle));
     }

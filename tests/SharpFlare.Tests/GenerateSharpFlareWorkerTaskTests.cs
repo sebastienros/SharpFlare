@@ -240,4 +240,151 @@ public sealed class GenerateSharpFlareWorkerTaskTests : IDisposable
         Assert.True(task.Execute());
         Assert.Equal(sentinel, File.GetLastWriteTimeUtc(shimPath));
     }
+
+    [Fact]
+    public void Execute_WasiRuntimeFlavor_ParsesWasmExportsAndCleansStaleNetWasmFiles()
+    {
+        var targetDir = Path.Combine(_tempRoot, "wasi-publish");
+        var outputDir = Path.Combine(_tempRoot, "wasi-worker-out");
+        var hostScript = Path.Combine(_tempRoot, "sharpflare-host.mjs");
+        var wasiRuntimeScript = Path.Combine(_tempRoot, "sharpflare-wasi-runtime.mjs");
+
+        Directory.CreateDirectory(targetDir);
+        Directory.CreateDirectory(Path.Combine(outputDir, "netwasm"));
+        File.WriteAllText(Path.Combine(outputDir, "netwasm", "stale.mjs"), "// stale");
+        File.WriteAllText(Path.Combine(outputDir, "interop.json"), "{}");
+        File.WriteAllText(Path.Combine(outputDir, "runtime-layout.json"), "{}");
+        File.WriteAllText(Path.Combine(outputDir, "WasiApp.raw-adapter.mjs"), "// stale");
+
+        File.WriteAllText(hostScript, "export function createSharpFlareHost() { return {}; }");
+        File.WriteAllText(wasiRuntimeScript, "export function openSharpFlareWasiSession() { return {}; } export function createConsoleChannel() {}");
+
+        // Build minimal Wasm module with Export section (id = 7)
+        string[] exportedFuncs =
+        [
+            "sharpflare_fetch",
+            "sharpflare_scheduled",
+            "sharpflare_do_create_Counter",
+            "sharpflare_do_release_Counter",
+            "sharpflare_do_fetch_Counter",
+            "sharpflare_do_alarm_Counter",
+        ];
+
+        var exportPayload = new List<byte> { (byte)exportedFuncs.Length };
+        for (var i = 0; i < exportedFuncs.Length; i++)
+        {
+            var nameBytes = System.Text.Encoding.UTF8.GetBytes(exportedFuncs[i]);
+            exportPayload.Add((byte)nameBytes.Length);
+            exportPayload.AddRange(nameBytes);
+            exportPayload.Add(0x00); // kind = func
+            exportPayload.Add((byte)i); // func index
+        }
+
+        var wasm = new List<byte> { 0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x07 };
+        WriteLebU32(wasm, (uint)exportPayload.Count);
+        wasm.AddRange(exportPayload);
+        File.WriteAllBytes(Path.Combine(targetDir, "WasiApp.wasm"), wasm.ToArray());
+
+        var engine = new MockBuildEngine();
+        var task = new GenerateSharpFlareWorkerTask
+        {
+            BuildEngine = engine,
+            AssemblyName = "WasiApp",
+            TargetDir = targetDir,
+            WorkerOutputDir = outputDir,
+            SharpFlareHostScriptPath = hostScript,
+            SharpFlareWasiRuntimeScriptPath = wasiRuntimeScript,
+            RuntimeFlavor = "wasi",
+        };
+
+        Assert.True(task.Execute());
+        Assert.Empty(engine.Errors);
+
+        Assert.False(Directory.Exists(Path.Combine(outputDir, "netwasm")));
+        Assert.False(File.Exists(Path.Combine(outputDir, "interop.json")));
+        Assert.False(File.Exists(Path.Combine(outputDir, "runtime-layout.json")));
+        Assert.False(File.Exists(Path.Combine(outputDir, "WasiApp.raw-adapter.mjs")));
+        Assert.True(File.Exists(Path.Combine(outputDir, "sharpflare-wasi-runtime.mjs")));
+        Assert.True(File.Exists(Path.Combine(outputDir, "sharpflare-host.mjs")));
+        Assert.True(File.Exists(Path.Combine(outputDir, "WasiApp.wasm")));
+
+        var shim = File.ReadAllText(Path.Combine(outputDir, "shim.mjs"));
+        Assert.Contains("openSharpFlareWasiSession", shim);
+        Assert.Contains("./sharpflare-wasi-runtime.mjs", shim);
+        Assert.Contains("worker.fetch = async function fetch(request, env, ctx)", shim);
+        Assert.Contains("worker.scheduled = async function scheduled(controller, env, ctx)", shim);
+        Assert.DoesNotContain("worker.queue =", shim);
+        Assert.Contains("export class Counter {", shim);
+        Assert.Contains("session.durableObjectFetch(\"sharpflare_do_fetch_Counter\", id, request)", shim);
+        Assert.Contains("session.durableObjectAlarm(\"sharpflare_do_alarm_Counter\", id)", shim);
+
+        using var manifestDoc = JsonDocument.Parse(File.ReadAllText(Path.Combine(outputDir, "sharpflare-manifest.json")));
+        Assert.Equal("dotnet-wasi", manifestDoc.RootElement.GetProperty("runtime").GetString());
+        Assert.Equal<string>(["Counter"], manifestDoc.RootElement.GetProperty("durableObjects").EnumerateArray().Select(e => e.GetString()!).ToArray());
+    }
+
+    [Fact]
+    public void CollectSharpFlareWasmExportsTask_ExtractsOnlyDefinedSharpFlareFunctions()
+    {
+        var symTable = new List<byte>
+        {
+            0x03, // 3 symbols
+        };
+
+        // 1. Undefined function import: sharpflare_imported (kind=0, flags=0x50 undefined|explicit, index=0, name)
+        AppendFuncSymbol(symTable, flags: 0x50, index: 0, "sharpflare_imported");
+        // 2. Defined non-sharpflare function: __managed__Main (kind=0, flags=0x20 exported, index=1, name)
+        AppendFuncSymbol(symTable, flags: 0x20, index: 1, "__managed__Main");
+        // 3. Defined sharpflare function: sharpflare_fetch (kind=0, flags=0x20 exported, index=2, name)
+        AppendFuncSymbol(symTable, flags: 0x20, index: 2, "sharpflare_fetch");
+
+        var linkingSection = new List<byte>();
+        var sectionName = System.Text.Encoding.UTF8.GetBytes("linking");
+        linkingSection.Add((byte)sectionName.Length);
+        linkingSection.AddRange(sectionName);
+        linkingSection.Add(0x02); // linking version 2
+        linkingSection.Add(0x08); // WASM_SYMBOL_TABLE
+        WriteLebU32(linkingSection, (uint)symTable.Count);
+        linkingSection.AddRange(symTable);
+
+        var wasmObj = new List<byte> { 0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x00 };
+        WriteLebU32(wasmObj, (uint)linkingSection.Count);
+        wasmObj.AddRange(linkingSection);
+
+        var objPath = Path.Combine(_tempRoot, "Test.o");
+        File.WriteAllBytes(objPath, wasmObj.ToArray());
+
+        var engine = new MockBuildEngine();
+        var collectTask = new CollectSharpFlareWasmExportsTask
+        {
+            BuildEngine = engine,
+            NativeObjectPath = objPath,
+        };
+
+        Assert.True(collectTask.Execute());
+        Assert.Empty(engine.Errors);
+        Assert.Equal(["-Wl,--export=sharpflare_fetch"], collectTask.LinkerArgs.Select(i => i.ItemSpec).ToArray());
+    }
+
+    private static void AppendFuncSymbol(List<byte> target, byte flags, byte index, string name)
+    {
+        var utf8 = System.Text.Encoding.UTF8.GetBytes(name);
+        target.Add(0x00); // SYMTAB_FUNCTION
+        target.Add(flags);
+        target.Add(index);
+        target.Add((byte)utf8.Length);
+        target.AddRange(utf8);
+    }
+
+    private static void WriteLebU32(List<byte> target, uint value)
+    {
+        do
+        {
+            var b = (byte)(value & 0x7F);
+            value >>= 7;
+            if (value != 0) b |= 0x80;
+            target.Add(b);
+        }
+        while (value != 0);
+    }
 }

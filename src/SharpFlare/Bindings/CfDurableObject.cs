@@ -28,7 +28,7 @@ public sealed class CfDurableObjectNamespace : IDisposable
 
     public JSObject Handle => throw new PlatformNotSupportedException("JSObject Handle is only available inside the Cloudflare Workers WebAssembly runtime.");
 
-    internal CfDurableObjectNamespace(DesktopJsHandle nativeHandle)
+    internal CfDurableObjectNamespace(HostHandle nativeHandle)
     {
         NativeHandle = nativeHandle ?? throw new ArgumentNullException(nameof(nativeHandle));
     }
@@ -82,7 +82,7 @@ public sealed class CfDurableObjectId : IDisposable
         throw new PlatformNotSupportedException("JSObject Handle is only available inside the Cloudflare Workers WebAssembly runtime.");
     }
 
-    internal CfDurableObjectId(DesktopJsHandle nativeHandle)
+    internal CfDurableObjectId(HostHandle nativeHandle)
     {
         NativeHandle = nativeHandle ?? throw new ArgumentNullException(nameof(nativeHandle));
     }
@@ -120,7 +120,7 @@ public sealed class CfDurableObjectStub : IDisposable
 
     public JSObject Handle => throw new PlatformNotSupportedException("JSObject Handle is only available inside the Cloudflare Workers WebAssembly runtime.");
 
-    internal CfDurableObjectStub(DesktopJsHandle nativeHandle)
+    internal CfDurableObjectStub(HostHandle nativeHandle)
     {
         NativeHandle = nativeHandle ?? throw new ArgumentNullException(nameof(nativeHandle));
     }
@@ -174,7 +174,7 @@ public sealed class CfDurableObjectState : IDisposable
         throw new PlatformNotSupportedException("JSObject Handle is only available inside the Cloudflare Workers WebAssembly runtime.");
     }
 
-    internal CfDurableObjectState(DesktopJsHandle nativeHandle)
+    internal CfDurableObjectState(HostHandle nativeHandle)
     {
         NativeHandle = nativeHandle ?? throw new ArgumentNullException(nameof(nativeHandle));
     }

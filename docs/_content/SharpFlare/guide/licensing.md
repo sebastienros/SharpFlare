@@ -11,6 +11,8 @@ All original SharpFlare source code, packages (`SharpFlare`, `SharpFlare.Sdk`, `
 
 SharpFlare does **not** bundle or redistribute the NetWasm compiler binaries; `SharpFlare.Sdk` references `NetWasm.Sdk` as an external NuGet dependency restored directly by your build environment under NetWasm's own license terms.
 
+> **100% MIT / Apache-2.0 alternative (`net12.0-wasi`):** If your organization requires an exclusively OSI-approved open-source build toolchain, switching your Worker project to `<TargetFramework>net12.0-wasi</TargetFramework>` (on a daily .NET 12 SDK) compiles with Microsoft's official MIT-licensed NativeAOT compiler (`ilc`) and Apache-2.0-with-LLVM-exception `wasi-sdk` instead of NetWasm's compiler.
+
 ## NetWasm — Split Licensing Model
 
 NetWasm ([github.com/zion-sati/netwasm](https://github.com/zion-sati/netwasm)) uses a split license separating its **compiler/build tooling** from its **runtime libraries and compiled output**:

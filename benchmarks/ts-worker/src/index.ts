@@ -29,52 +29,61 @@ function sievePrimes(limit: number): { count: number; sum: number } {
   return { count, sum };
 }
 
+function timedResponse(body: BodyInit | null, status: number, start: number, contentType?: string): Response {
+  const dur = (performance.now() - start).toFixed(3);
+  const headers: Record<string, string> = { "server-timing": `handler;dur=${dur}` };
+  if (contentType) headers["content-type"] = contentType;
+  return new Response(body, { status, headers });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const start = performance.now();
     const url = new URL(request.url);
     const path = url.pathname;
 
-    let response: Response;
     if (request.method === "GET" && path === "/plaintext") {
-      response = new Response("Hello, World!", {
-        headers: { "content-type": "text/plain; charset=utf-8" },
-      });
-    } else if (request.method === "POST" && path === "/json") {
+      return timedResponse("Hello, World!", 200, start, "text/plain; charset=utf-8");
+    }
+
+    if (request.method === "POST" && path === "/json") {
       const input = (await request.json()) as JsonInput;
       const reversed = input.message.split("").reverse().join("");
       let sum = 0;
       for (let i = 0; i < input.values.length; i++) sum += input.values[i];
-      response = Response.json({
+      const payload = JSON.stringify({
         id: input.id,
         reversed,
         sum,
         count: input.values.length,
         runtime: "typescript",
       });
-    } else if (request.method === "GET" && path === "/compute") {
+      return timedResponse(payload, 200, start, "application/json; charset=utf-8");
+    }
+
+    if (request.method === "GET" && path === "/compute") {
       const n = Math.min(Math.max(Number(url.searchParams.get("n") ?? "50000"), 2), 500000);
       const { count, sum } = sievePrimes(n);
-      response = Response.json({ limit: n, count, sum, runtime: "typescript" });
-    } else if (path.startsWith("/kv/")) {
+      const payload = JSON.stringify({ limit: n, count, sum, runtime: "typescript" });
+      return timedResponse(payload, 200, start, "application/json; charset=utf-8");
+    }
+
+    if (path.startsWith("/kv/")) {
       const key = path.slice(4);
       if (request.method === "PUT") {
         const body = await request.text();
         await env.BENCH_KV.put(key, body);
-        response = new Response("ok");
-      } else if (request.method === "GET") {
-        const val = await env.BENCH_KV.get(key);
-        response = val === null ? new Response("not found", { status: 404 }) : new Response(val);
-      } else {
-        response = new Response("method not allowed", { status: 405 });
+        return timedResponse("ok", 200, start);
       }
-    } else {
-      response = new Response("not found", { status: 404 });
+      if (request.method === "GET") {
+        const val = await env.BENCH_KV.get(key);
+        return val === null
+          ? timedResponse("not found", 404, start)
+          : timedResponse(val, 200, start);
+      }
+      return timedResponse("method not allowed", 405, start);
     }
 
-    const dur = (performance.now() - start).toFixed(3);
-    const headers = new Headers(response.headers);
-    headers.set("server-timing", `handler;dur=${dur}`);
-    return new Response(response.body, { status: response.status, headers });
+    return timedResponse("not found", 404, start);
   },
 };

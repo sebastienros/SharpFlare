@@ -14,13 +14,17 @@ SharpFlare combines three layers to deliver an idiomatic .NET authoring experien
    Compiles your C# IL + `SharpFlare.dll` + reachable `NetWasm.CoreLib` into a single standalone `wasm32` module with a precise linear-memory garbage collector (no Mono, no CoreCLR, no `dotnet.js`). In `Release` builds, `wasm-opt -Oz` strips unreachable code and compacts the module.
 
 3. **Custom MSBuild SDK (`SharpFlare.Sdk`)**
-   After `dotnet build` or `dotnet publish`, `GenerateSharpFlareWorkerTask` reads NetWasm's `interop.json` and emits a self-contained `build/worker/` directory:
-   - `<AssemblyName>.wasm` — optimized WebAssembly module
+   After `dotnet build` or `dotnet publish`, `GenerateSharpFlareWorkerTask` reads NetWasm's `interop.json` and inspects the compiled `.wasm` binary import section:
+   - `<AssemblyName>.wasm` — WebAssembly module (`wasm-opt -Oz` in `Release`)
    - `<AssemblyName>.raw-adapter.mjs` — WASI 0.3 canonical ABI adapter
    - `interop.json` & `runtime-layout.json` — NetWasm interop manifests
-   - `netwasm/*.mjs` — portable browser/edge NetWasm hosting modules
+   - `netwasm/*.mjs` — portable edge NetWasm hosting modules (`Node.js` / local launcher modules excluded automatically; `wasi-filesystem.mjs` is only imported by `shim.mjs` when the `.wasm` binary actually imports `wasi:filesystem/*`)
    - `sharpflare-host.mjs` — JavaScript bridge mapping `[JSImport(..., "sharpflare.host")]` calls to Cloudflare runtime APIs
-   - `shim.mjs` — auto-generated Cloudflare Worker entrypoint
+   - `shim.mjs` — auto-generated Cloudflare Worker entrypoint with synchronous `new WebAssembly.Instance(module, imports)` instantiation and per-request console flushing (`createConsoleChannel` / `flushConsole()`)
+
+## Desktop unit-testing multi-targeting
+
+The `SharpFlare` runtime package targets both `net10.0-netwasm` and `net10.0`. When referenced from a standard `net10.0` unit test project (xUnit, NUnit, MSTest), the `SharpFlare.Testing` namespace provides pure managed test doubles backed by an abstract `HostHandle`, letting your Worker and Durable Object classes run natively on desktop .NET without compiling to WebAssembly.
 
 ## Why `shim.mjs` is `workerd`-compliant
 
@@ -37,23 +41,27 @@ import * as adapter from "./MyWorker.raw-adapter.mjs";
 import interopManifest from "./interop.json";
 import runtimeLayout from "./runtime-layout.json";
 
-// Instantiates the pre-compiled WebAssembly.Module lazily once per isolate
+// Instantiates the pre-compiled WebAssembly.Module synchronously once per isolate
 const session = await openRawExportSession({
   module: wasmModule,
-  instantiate: ({ module, imports }) => WebAssembly.instantiate(module, imports),
+  instantiate: ({ module, imports }) => new WebAssembly.Instance(module, imports),
   /* ... */
 });
 
 export default {
   async fetch(request, env, ctx) {
-    const s = await getSharpFlareSession();
-    return await s.exports.sharpflare_fetch(request, env, ctx);
+    try {
+      const s = await getSharpFlareSession();
+      return await s.exports.sharpflare_fetch(request, env, ctx);
+    } finally {
+      flushConsole();
+    }
   },
 };
 ```
 
 When Wrangler bundles `shim.mjs`, it recognizes `import wasmModule from "./MyWorker.wasm"` as a `CompiledWasm` module and uploads the pre-compiled `.wasm` alongside the tree-shaken JS bundle.
 
-## Durable Object class exports
+## Durable Object lifecycle and class exports
 
-Cloudflare requires Durable Objects to be exported as named ES6 classes from the Worker's entrypoint. Because `GenerateSharpFlareWorkerTask` inspects `interop.json` for `sharpflare_do_create_<ClassName>` exports, `shim.mjs` automatically emits `export class <ClassName>` wired to `DurableObjectRegistry` inside the NetWasm isolate.
+Cloudflare requires Durable Objects to be exported as named ES6 classes from the Worker's entrypoint. Because `GenerateSharpFlareWorkerTask` inspects `interop.json` for `sharpflare_do_create_<ClassName>` exports, `shim.mjs` emits `export class <ClassName>` wired to `DurableObjectRegistry` inside the NetWasm isolate and registers each JS wrapper with a `FinalizationRegistry` that invokes `sharpflare_do_release_<ClassName>` so evicted Durable Objects release their managed C# instances and host handles cleanly.

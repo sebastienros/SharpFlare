@@ -7,11 +7,26 @@ using SharpFlare.Interop;
 namespace SharpFlare.Bindings;
 
 /// <summary>
-/// Wraps a Cloudflare Hyperdrive binding exposing pooled database connection details.
+/// Wraps a Cloudflare Hyperdrive binding exposing pooled PostgreSQL/MySQL connection properties.
+/// <para>
+/// Because <c>System.Net.Sockets</c> is unavailable in Cloudflare Workers, use
+/// <see cref="ConnectSocketAsync"/> (backed by <c>cloudflare:sockets</c>) to open a TCP/TLS socket
+/// directly to Hyperdrive's local tunnel (<see cref="Host"/>:<see cref="Port"/>), or expose a JS SQL
+/// driver via <see cref="CfEnv.GetRawBinding"/> / custom host imports.
+/// </para>
 /// </summary>
-public sealed class CfHyperdrive
+public sealed class CfHyperdrive : IDisposable
 {
-    public JSObject Handle { get; }
+    private bool _disposed;
+
+    internal HostHandle NativeHandle { get; }
+
+#if NETWASM
+    public JSObject Handle => NativeHandle;
+#else
+    public JSObject Handle => throw new PlatformNotSupportedException("JSObject Handle is only available inside the Cloudflare Workers WebAssembly runtime.");
+#endif
+
     public string ConnectionString { get; }
     public string Host { get; }
     public int Port { get; }
@@ -19,9 +34,9 @@ public sealed class CfHyperdrive
     public string Password { get; }
     public string Database { get; }
 
-    internal CfHyperdrive(JSObject handle)
+    internal CfHyperdrive(HostHandle handle)
     {
-        Handle = handle ?? throw new ArgumentNullException(nameof(handle));
+        NativeHandle = handle ?? throw new ArgumentNullException(nameof(handle));
         var json = CfInterop.HyperdriveGetInfoJson(handle);
         var bytes = Encoding.UTF8.GetBytes(json);
         var reader = new Utf8JsonReader(bytes);
@@ -49,5 +64,18 @@ public sealed class CfHyperdrive
         User = user;
         Password = pass;
         Database = db;
+    }
+
+    /// <summary>
+    /// Opens a <see cref="CfSocket"/> connected to Hyperdrive's local accelerated endpoint (<see cref="Host"/>:<see cref="Port"/>).
+    /// </summary>
+    public Task<CfSocket> ConnectSocketAsync(CfSocketOptions? options = null)
+        => CfSocket.ConnectAsync(Host, Port, options);
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        NativeHandle.Dispose();
     }
 }

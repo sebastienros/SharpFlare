@@ -1,6 +1,4 @@
-using System.Buffers;
 using System.Runtime.InteropServices.JavaScript;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using SharpFlare.Internal;
@@ -42,11 +40,14 @@ public sealed class CfD1Result
         var list = new List<T>(Results.Count);
         foreach (var el in Results)
         {
-            var item = JsonSerializer.Deserialize(el.GetRawText(), jsonTypeInfo);
+            var item = el.Deserialize(jsonTypeInfo);
             if (item is not null) list.Add(item);
         }
         return list;
     }
+
+    public List<T> DeserializeResults<T>()
+        => DeserializeResults(CfJson.GetRequiredTypeInfo<T>());
 
     internal static CfD1Result FromJsonElement(JsonElement el)
     {
@@ -84,79 +85,44 @@ public sealed class CfD1ExecResult
 /// <summary>
 /// A prepared SQL statement bound to a Cloudflare D1 database.
 /// </summary>
-public sealed class CfD1PreparedStatement
+public sealed class CfD1PreparedStatement : IDisposable
 {
-    internal JSObject Handle { get; }
+    private bool _disposed;
 
-    internal CfD1PreparedStatement(JSObject handle)
+    internal HostHandle NativeHandle { get; }
+
+#if NETWASM
+    internal JSObject Handle => NativeHandle;
+#else
+    internal JSObject Handle => throw new PlatformNotSupportedException("JSObject Handle is only available inside the Cloudflare Workers WebAssembly runtime.");
+#endif
+
+    internal CfD1PreparedStatement(HostHandle handle)
     {
-        Handle = handle ?? throw new ArgumentNullException(nameof(handle));
+        NativeHandle = handle ?? throw new ArgumentNullException(nameof(handle));
     }
 
     /// <summary>
     /// Binds positional parameters (<c>?</c>) to the prepared statement.
-    /// Supports <c>null</c>, <c>string</c>, <c>bool</c>, <c>int</c>, <c>long</c>, <c>float</c>, <c>double</c>, <c>decimal</c>, and <c>byte[]</c>.
+    /// Supports <c>null</c>, <c>string</c>, <c>bool</c>, integral types (preserving full 64-bit <c>long</c>/<c>ulong</c> precision),
+    /// <c>float</c>, <c>double</c>, <c>decimal</c>, <c>byte[]</c>, <c>ReadOnlyMemory&lt;byte&gt;</c>,
+    /// <c>Guid</c>, <c>DateTime</c>, <c>DateTimeOffset</c>, and <c>Uri</c>.
     /// </summary>
     public CfD1PreparedStatement Bind(params object?[] values)
     {
-        var buffer = new ArrayBufferWriter<byte>();
-        using (var writer = new Utf8JsonWriter(buffer))
-        {
-            writer.WriteStartArray();
-            foreach (var v in values)
-            {
-                switch (v)
-                {
-                    case null:
-                        writer.WriteNullValue();
-                        break;
-                    case string s:
-                        writer.WriteStringValue(s);
-                        break;
-                    case bool b:
-                        writer.WriteNumberValue(b ? 1 : 0);
-                        break;
-                    case int i:
-                        writer.WriteNumberValue(i);
-                        break;
-                    case long l:
-                        writer.WriteNumberValue(l);
-                        break;
-                    case float f:
-                        writer.WriteNumberValue(f);
-                        break;
-                    case double d:
-                        writer.WriteNumberValue(d);
-                        break;
-                    case decimal m:
-                        writer.WriteNumberValue(m);
-                        break;
-                    case byte[] bytes:
-                        writer.WriteStartObject();
-                        writer.WriteString("__sharpflare_bytes", Convert.ToBase64String(bytes));
-                        writer.WriteEndObject();
-                        break;
-                    default:
-                        writer.WriteStringValue(v.ToString());
-                        break;
-                }
-            }
-            writer.WriteEndArray();
-        }
-
-        var paramsJson = Encoding.UTF8.GetString(buffer.WrittenSpan);
-        return new CfD1PreparedStatement(CfInterop.D1BindJson(Handle, paramsJson));
+        var paramsJson = SqlParameterSerializer.SerializeParameters(values);
+        return new CfD1PreparedStatement(CfInterop.D1BindJson(NativeHandle, paramsJson));
     }
 
     public async Task<CfD1Result> AllAsync()
     {
-        var json = await CfInterop.D1AllJsonAsync(Handle);
+        var json = await CfInterop.D1AllJsonAsync(NativeHandle).ConfigureAwait(false);
         return CfD1Result.FromJson(json);
     }
 
     public async Task<JsonElement?> FirstAsync(string? columnName = null)
     {
-        var json = await CfInterop.D1FirstJsonAsync(Handle, columnName);
+        var json = await CfInterop.D1FirstJsonAsync(NativeHandle, columnName).ConfigureAwait(false);
         if (json is null) return null;
         using var doc = JsonDocument.Parse(json);
         return doc.RootElement.Clone();
@@ -164,39 +130,63 @@ public sealed class CfD1PreparedStatement
 
     public async Task<T?> FirstAsync<T>(JsonTypeInfo<T> jsonTypeInfo, string? columnName = null)
     {
-        var json = await CfInterop.D1FirstJsonAsync(Handle, columnName);
+        var json = await CfInterop.D1FirstJsonAsync(NativeHandle, columnName).ConfigureAwait(false);
         return json is null ? default : JsonSerializer.Deserialize(json, jsonTypeInfo);
     }
 
+    public Task<T?> FirstAsync<T>(string? columnName = null)
+        => FirstAsync(CfJson.GetRequiredTypeInfo<T>(), columnName);
+
     public async Task<CfD1Result> RunAsync()
     {
-        var json = await CfInterop.D1RunJsonAsync(Handle);
+        var json = await CfInterop.D1RunJsonAsync(NativeHandle).ConfigureAwait(false);
         return CfD1Result.FromJson(json);
     }
 
     public Task<string> RawJsonAsync(bool includeColumnNames = false)
-        => CfInterop.D1RawJsonAsync(Handle, includeColumnNames);
+        => CfInterop.D1RawJsonAsync(NativeHandle, includeColumnNames);
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        NativeHandle.Dispose();
+    }
 }
 
 /// <summary>
 /// Wraps a Cloudflare D1 serverless SQLite database binding (<c>D1Database</c>).
 /// </summary>
-public sealed class CfD1Database
+public sealed class CfD1Database : IDisposable
 {
+    private bool _disposed;
+
+#if NETWASM
     public JSObject Handle { get; }
+    internal HostHandle NativeHandle => Handle;
 
     internal CfD1Database(JSObject handle)
     {
         Handle = handle ?? throw new ArgumentNullException(nameof(handle));
     }
+#else
+    internal HostHandle NativeHandle { get; }
+
+    public JSObject Handle => throw new PlatformNotSupportedException("JSObject Handle is only available inside the Cloudflare Workers WebAssembly runtime.");
+
+    internal CfD1Database(DesktopJsHandle nativeHandle)
+    {
+        NativeHandle = nativeHandle ?? throw new ArgumentNullException(nameof(nativeHandle));
+    }
+#endif
 
     public CfD1PreparedStatement Prepare(string sql)
-        => new(CfInterop.D1Prepare(Handle, sql));
+        => new(CfInterop.D1Prepare(NativeHandle, sql));
 
     public async Task<CfD1ExecResult> ExecAsync(string sql)
     {
-        var json = await CfInterop.D1ExecJsonAsync(Handle, sql);
-        var bytes = Encoding.UTF8.GetBytes(json);
+        var json = await CfInterop.D1ExecJsonAsync(NativeHandle, sql).ConfigureAwait(false);
+        var bytes = System.Text.Encoding.UTF8.GetBytes(json);
         var reader = new Utf8JsonReader(bytes);
         var count = 0;
         var duration = 0.0;
@@ -219,12 +209,12 @@ public sealed class CfD1Database
 
     public async Task<IReadOnlyList<CfD1Result>> BatchAsync(params CfD1PreparedStatement[] statements)
     {
-        var handles = new JSObject[statements.Length];
+        var handles = new HostHandle[statements.Length];
         for (var i = 0; i < statements.Length; i++)
         {
-            handles[i] = statements[i].Handle;
+            handles[i] = statements[i].NativeHandle;
         }
-        var json = await CfInterop.D1BatchJsonAsync(Handle, handles);
+        var json = await CfInterop.D1BatchJsonAsync(NativeHandle, handles).ConfigureAwait(false);
         using var doc = JsonDocument.Parse(json);
         var list = new List<CfD1Result>();
         if (doc.RootElement.ValueKind == JsonValueKind.Array)
@@ -235,5 +225,12 @@ public sealed class CfD1Database
             }
         }
         return list;
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        NativeHandle.Dispose();
     }
 }

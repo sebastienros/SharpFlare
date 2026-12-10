@@ -50,9 +50,9 @@ Inspect `MyEdgeApi.csproj`:
 </Project>
 ```
 
-And `Worker.cs`:
+And `src/Worker.cs`:
 
-```csharp title="Worker.cs"
+```csharp title="src/Worker.cs"
 using System.Text.Json.Serialization;
 using SharpFlare;
 
@@ -63,7 +63,7 @@ public sealed record HelloPayload(string Message, string Method, string Path, st
 [JsonSerializable(typeof(HelloPayload))]
 internal partial class AppJsonContext : JsonSerializerContext;
 
-[Worker]
+[Worker(JsonContext = typeof(AppJsonContext))]
 public sealed class Worker : WorkerEntrypoint
 {
     private static readonly CfRouter Router = new CfRouter()
@@ -71,7 +71,7 @@ public sealed class Worker : WorkerEntrypoint
         {
             var envName = ctx.Env.TryGetVar("ENVIRONMENT") ?? "development";
             var payload = new HelloPayload("Hello from SharpFlare!", ctx.Request.Method, ctx.Request.Path, envName);
-            return CfResponse.Json(payload, AppJsonContext.Default.HelloPayload);
+            return CfResponse.Json(payload);
         })
         .Get("/hello/:name", ctx =>
         {
@@ -84,9 +84,11 @@ public sealed class Worker : WorkerEntrypoint
 }
 ```
 
+> **Tip:** `SharpFlare.SourceGenerator` also reads your `wrangler.jsonc` / `wrangler.json` automatically and generates `env.Typed()` (`CfTypedEnv`) and `WranglerBindings` constants so you can write `ctx.Env.Typed().ENVIRONMENT` with compile-time checking.
+
 ## Build and run locally
 
-Run `npx wrangler dev` (which invokes `dotnet build -c Release` automatically via `wrangler.jsonc`), or use the MSBuild target directly:
+Run `npx wrangler dev` (which invokes `dotnet build` automatically in fast `Debug` mode and watches `src/` for changes, whereas `wrangler deploy` automatically builds in optimized `Release` mode), or use the MSBuild target directly:
 
 ```bash
 npx wrangler dev

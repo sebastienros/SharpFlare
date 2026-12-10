@@ -17,7 +17,16 @@
                       GlobalPropertiesToRemove="TargetFramework" />
   </ItemGroup>
 
-  <Import Project="Sdk.targets" Sdk="NetWasm.Sdk" />
+  <ItemGroup Condition="'$(SharpFlareDisableWranglerBindingGeneration)' != 'true'">
+    <AdditionalFiles Include="$(MSBuildProjectDirectory)/wrangler.jsonc"
+                     Condition="Exists('$(MSBuildProjectDirectory)/wrangler.jsonc')"
+                     Visible="false" />
+    <AdditionalFiles Include="$(MSBuildProjectDirectory)/wrangler.json"
+                     Condition="!Exists('$(MSBuildProjectDirectory)/wrangler.jsonc') AND Exists('$(MSBuildProjectDirectory)/wrangler.json')"
+                     Visible="false" />
+  </ItemGroup>
+
+  <Import Project="Sdk.targets" Sdk="NetWasm.Sdk" Version="$(SharpFlareNetWasmSdkVersion)" />
 
   <PropertyGroup>
     <_SharpFlareTasksAssembly Condition="'$(_SharpFlareTasksAssembly)' == '' AND Exists('$(SharpFlareSdkRoot)/tasks/netstandard2.0/SharpFlare.Sdk.Tasks.dll')">$(SharpFlareSdkRoot)/tasks/netstandard2.0/SharpFlare.Sdk.Tasks.dll</_SharpFlareTasksAssembly>
@@ -45,10 +54,16 @@
       SharpFlareHostScriptPath="$(_SharpFlareHostScriptPath)" />
   </Target>
 
+  <Target Name="SharpFlareCleanWorker" AfterTargets="Clean">
+    <RemoveDir Directories="$(SharpFlareWorkerOutputDir)" Condition="Exists('$(SharpFlareWorkerOutputDir)')" />
+  </Target>
+
   <Target Name="GenerateWranglerConfig">
     <PropertyGroup>
       <_WranglerConfigPath>$([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', 'wrangler.jsonc'))</_WranglerConfigPath>
       <_WorkerName>$([System.String]::Copy('$(AssemblyName)').ToLowerInvariant().Replace('.', '-'))</_WorkerName>
+      <_WatchDirJson Condition="Exists('$(MSBuildProjectDirectory)/src')">["src", "$(MSBuildProjectFile)"]</_WatchDirJson>
+      <_WatchDirJson Condition="!Exists('$(MSBuildProjectDirectory)/src')">["$(MSBuildProjectFile)"]</_WatchDirJson>
       <_WranglerTemplate>{
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "$(_WorkerName)",
@@ -56,7 +71,8 @@
   "compatibility_date": "2026-01-01",
   "minify": true,
   "build": {
-    "command": "dotnet build $(MSBuildProjectFile) -c Release"
+    "command": "dotnet build $(MSBuildProjectFile)",
+    "watch_dir": $(_WatchDirJson)
   }
 }</_WranglerTemplate>
     </PropertyGroup>

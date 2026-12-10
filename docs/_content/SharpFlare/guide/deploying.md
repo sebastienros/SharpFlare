@@ -50,7 +50,7 @@ npx wrangler deploy
 dotnet build -t:WranglerDeploy
 ```
 
-Wrangler runs `dotnet build -c Release`, bundles `build/worker/shim.mjs` and `<AssemblyName>.wasm`, and uploads the Worker to Cloudflare's global network.
+Wrangler runs `dotnet build <Project>.csproj` with `WRANGLER_COMMAND=deploy`, which `SharpFlare.Sdk` automatically compiles in `Release` mode (running `wasm-opt -Oz`), bundles `build/worker/shim.mjs` and `<AssemblyName>.wasm`, and uploads the Worker to Cloudflare's global network. During `wrangler dev`, `SharpFlare.Sdk` defaults to `Debug` for faster iteration.
 
 ## Dry-run bundle inspection
 
@@ -61,5 +61,5 @@ npx wrangler deploy --dry-run --outdir dist
 ```
 
 :::note[Plan size limits]
-Cloudflare enforces a **3 MB** compressed (gzip) upload limit on the Workers Free plan and **10 MB** compressed on the Workers Paid plan. A typical SharpFlare Worker with `CfRouter` and `System.Text.Json` uploads at **~435–620 KB gzipped**, fitting comfortably on the Free plan.
+Cloudflare enforces a **3 MB** compressed (gzip) upload limit on the Workers Free plan and **10 MB** compressed on the Workers Paid plan. Because `SharpFlare.Sdk` strips unused WASI modules automatically via binary Wasm import inspection, a minimal HTTP Worker compiles to **~165–295 KB uncompressed** (**~65–110 KB gzipped**), and a feature-rich Worker with `CfRouter` and multiple bindings typically uploads well under **500 KB gzipped**.
 :::

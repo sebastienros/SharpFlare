@@ -85,6 +85,10 @@ jobs:
         dotnet pack src/SharpFlare.Sdk/SharpFlare.Sdk.csproj -c Release -o "${{ runner.temp }}/packages" -p:Version="$VERSION" -p:ContinuousIntegrationBuild=True
         dotnet pack src/SharpFlare.Templates/SharpFlare.Templates.csproj -c Release -o "${{ runner.temp }}/packages" -p:Version="$VERSION" -p:ContinuousIntegrationBuild=True
 
+    - name: Verify NuGet packages & templates
+      shell: bash
+      run: ./scripts/verify-packages.sh "${{ runner.temp }}/packages" "${{ steps.release.outputs.version }}"
+
     - name: Smoke-test solution in workerd
       shell: bash
       run: |

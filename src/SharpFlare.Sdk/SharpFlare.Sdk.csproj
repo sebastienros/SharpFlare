@@ -23,20 +23,25 @@
       <_VersionPropsContent>&lt;Project&gt;
   &lt;PropertyGroup&gt;
     &lt;SharpFlareSdkVersion Condition=&quot;'%24(SharpFlareSdkVersion)' == ''&quot;&gt;$(PackageVersion)&lt;/SharpFlareSdkVersion&gt;
+    &lt;SharpFlareNetWasmSdkVersion Condition=&quot;'%24(SharpFlareNetWasmSdkVersion)' == ''&quot;&gt;$(SharpFlareNetWasmSdkVersion)&lt;/SharpFlareNetWasmSdkVersion&gt;
   &lt;/PropertyGroup&gt;
 &lt;/Project&gt;</_VersionPropsContent>
     </PropertyGroup>
     <WriteLinesToFile File="$(_VersionPropsPath)" Lines="$(_VersionPropsContent)" Overwrite="true" WriteOnlyWhenDifferent="true" />
     <ItemGroup>
-      <None Include="$(_VersionPropsPath)" Pack="true" PackagePath="Sdk\" Visible="false" />
+      <None Include="$(_VersionPropsPath)" Pack="true" PackagePath="Sdk/SharpFlare.Version.props" Visible="false" />
     </ItemGroup>
   </Target>
 
   <ItemGroup>
     <None Include="..\..\assets\icon.png" Pack="true" PackagePath="" Visible="false" />
     <None Include="..\..\README.md" Pack="true" PackagePath="" Visible="false" />
-    <None Include="Sdk\**" Pack="true" PackagePath="Sdk\" />
-    <None Include="runtime\**" Pack="true" PackagePath="runtime\" />
-    <None Include="$(OutputPath)SharpFlare.Sdk.Tasks.dll" Pack="true" PackagePath="tasks\netstandard2.0\" Visible="false" />
+    <None Include="Sdk\**" Pack="true" PackagePath="Sdk" />
+    <None Include="runtime\**" Pack="true" PackagePath="runtime" />
+    <None Include="$(OutputPath)SharpFlare.Sdk.Tasks.dll" Pack="true" PackagePath="tasks/netstandard2.0/SharpFlare.Sdk.Tasks.dll" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="SharpFlare.Tests" />
   </ItemGroup>
 </Project>

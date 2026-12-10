@@ -13,8 +13,11 @@ public static class DurableObjectRegistry
     private static int _nextId = 1;
 
     public static int Register(DurableObjectBase instance, JSObject state, JSObject env)
+        => RegisterInternal(instance, new CfDurableObjectState(state), new CfEnv(env));
+
+    internal static int RegisterInternal(DurableObjectBase instance, CfDurableObjectState state, CfEnv env)
     {
-        instance.Initialize(new CfDurableObjectState(state), new CfEnv(env));
+        instance.Initialize(state, env);
         var id = _nextId++;
         Instances[id] = instance;
         return id;
@@ -25,5 +28,11 @@ public static class DurableObjectRegistry
             ? instance
             : throw new SharpFlareException($"Durable Object instance '{id}' was not found.");
 
-    public static void Release(int id) => Instances.Remove(id);
+    public static void Release(int id)
+    {
+        if (Instances.Remove(id, out var instance))
+        {
+            instance.Dispose();
+        }
+    }
 }

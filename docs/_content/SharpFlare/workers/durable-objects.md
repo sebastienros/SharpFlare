@@ -7,7 +7,7 @@ Durable Objects provide strongly consistent, stateful actors on Cloudflare's edg
 
 ## C# implementation
 
-```csharp title="Worker.cs"
+```csharp title="src/Worker.cs"
 using System.Text.Json.Serialization;
 using SharpFlare;
 
@@ -22,6 +22,7 @@ public sealed class CounterDurableObject : DurableObjectBase
 {
     public override async Task<CfResponse> FetchAsync(CfRequest request)
     {
+        State.Storage.Sql.Exec("CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, kind TEXT)");
         var value = await State.Storage.GetAsync("value", DurableJsonContext.Default.Int32);
         var alarms = await State.Storage.GetAsync("alarms", DurableJsonContext.Default.Int32);
 
@@ -29,6 +30,7 @@ public sealed class CounterDurableObject : DurableObjectBase
         {
             value++;
             await State.Storage.PutAsync("value", value, DurableJsonContext.Default.Int32);
+            State.Storage.Sql.Exec("INSERT INTO events(kind) VALUES (?)", "increment");
         }
         else if (request.Path.EndsWith("/schedule-alarm", StringComparison.Ordinal))
         {
@@ -62,6 +64,11 @@ public sealed class Worker : WorkerEntrypoint
 }
 ```
 
+## Embedded SQLite (`State.Storage.Sql`) & batch KV
+
+- **SQLite API**: For SQLite-backed Durable Objects (`new_sqlite_classes`), call `State.Storage.Sql.Exec(sql, params...)`, `.FirstOrDefault(sql, params...)`, `.One<T>(sql, params...)`, or inspect `State.Storage.Sql.DatabaseSize`.
+- **Batch KV**: Use `State.Storage.GetManyAsync(keys)`, `State.Storage.PutManyRawJsonAsync(entries)`, and `State.Storage.DeleteManyAsync(keys)` to reduce storage roundtrips.
+
 ## Wrangler configuration
 
 ```jsonc title="wrangler.jsonc"
@@ -70,7 +77,8 @@ public sealed class Worker : WorkerEntrypoint
   "main": "build/worker/shim.mjs",
   "compatibility_date": "2026-01-01",
   "build": {
-    "command": "dotnet build DurableObjectWorker.csproj -c Release"
+    "command": "dotnet build DurableObjectWorker.csproj",
+    "watch_dir": ["src", "DurableObjectWorker.csproj"]
   },
   "durable_objects": {
     "bindings": [

@@ -26,6 +26,7 @@ Cloudflare's Workers platform documentation emphasizes five operational metrics:
   - `GET /compute?n=100000` — Pure CPU Sieve of Eratosthenes counting and summing all primes up to 100,000, 300 requests @ concurrency 8
   - `GET /kv/bench-key` — Async Workers KV read binding call, 500 requests @ concurrency 16
   - **Cold start** — 5 fresh `workerd` restarts per runtime, measuring first `GET /plaintext` wall-clock time
+  - **Handler timing** — Measured inside each Worker via `performance.now()` (or `Stopwatch` / `Date.now()` where monotonic sub-ms timers apply) and Wrangler trace timings
 
 ## Results summary
 

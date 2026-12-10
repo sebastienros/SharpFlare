@@ -1,5 +1,12 @@
 use serde::{Deserialize, Serialize};
+use wasm_bindgen::prelude::*;
 use worker::*;
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_namespace = performance, js_name = now)]
+    fn performance_now() -> f64;
+}
 
 #[derive(Deserialize)]
 struct JsonInput {
@@ -54,7 +61,7 @@ fn sieve_primes(limit: usize) -> (usize, u64) {
 
 #[event(fetch)]
 async fn fetch(mut req: Request, env: Env, _ctx: Context) -> Result<Response> {
-    let start = js_sys::Date::now();
+    let start = performance_now();
     let url = req.url()?;
     let path = url.path();
     let method = req.method();
@@ -107,7 +114,7 @@ async fn fetch(mut req: Request, env: Env, _ctx: Context) -> Result<Response> {
         _ => Response::error("not found", 404)?,
     };
 
-    let dur = js_sys::Date::now() - start;
+    let dur = performance_now() - start;
     resp.headers_mut().set("server-timing", &format!("handler;dur={:.3}", dur))?;
     Ok(resp)
 }

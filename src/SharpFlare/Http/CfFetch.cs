@@ -18,7 +18,8 @@ public sealed class CfFetchInit
 }
 
 /// <summary>
-/// Performs outbound HTTP requests via Cloudflare Workers' global <c>fetch()</c> API.
+/// Performs outbound HTTP requests via Cloudflare Workers' global <c>fetch()</c> API
+/// and creates standard .NET <see cref="HttpClient"/> instances backed by <see cref="CfFetchHttpMessageHandler"/>.
 /// </summary>
 public static class CfFetch
 {
@@ -28,7 +29,7 @@ public static class CfFetch
         var handle = await CfInterop.FetchUrlAsync(
             url,
             init?.Method ?? "GET",
-            init?.Headers?.Handle,
+            init?.Headers?.NativeHandle,
             init?.TextBody,
             init?.BytesBody,
             cfJson);
@@ -38,8 +39,22 @@ public static class CfFetch
     public static async Task<CfResponse> FetchAsync(CfRequest request, CfFetchInit? cfOptions = null)
     {
         var cfJson = SerializeCfOptions(cfOptions);
-        var handle = await CfInterop.FetchRequestAsync(request.Handle, cfJson);
+        var handle = await CfInterop.FetchRequestAsync(request.NativeHandle, cfJson);
         return new CfResponse(handle);
+    }
+
+    /// <summary>
+    /// Creates a standard <see cref="HttpClient"/> backed by <see cref="CfFetchHttpMessageHandler"/>
+    /// so AOT-compatible .NET HTTP clients work natively on Cloudflare Workers.
+    /// </summary>
+    public static HttpClient CreateHttpClient(Uri? baseAddress = null)
+    {
+        var client = new HttpClient(new CfFetchHttpMessageHandler(), disposeHandler: true);
+        if (baseAddress is not null)
+        {
+            client.BaseAddress = baseAddress;
+        }
+        return client;
     }
 
     private static string? SerializeCfOptions(CfFetchInit? init)

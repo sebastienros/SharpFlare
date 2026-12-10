@@ -18,14 +18,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\SharpFlare\SharpFlare.csproj" />
     <ProjectReference Include="..\..\src\SharpFlare.SourceGenerator\SharpFlare.SourceGenerator.csproj" />
     <ProjectReference Include="..\..\src\SharpFlare.Sdk\SharpFlare.Sdk.csproj" />
-  </ItemGroup>
-
-  <!-- Compile pure-C# runtime helpers directly so they are unit-tested on desktop .NET without Wasm interop -->
-  <ItemGroup>
-    <Compile Include="..\..\src\SharpFlare\Internal\SharpFlareJson.cs" Link="Runtime\SharpFlareJson.cs" />
-    <Compile Include="..\..\src\SharpFlare\Http\CfRequestProperties.cs" Link="Runtime\CfRequestProperties.cs" />
-    <Compile Include="..\..\src\SharpFlare\Http\CfRouteMatcher.cs" Link="Runtime\CfRouteMatcher.cs" />
   </ItemGroup>
 </Project>

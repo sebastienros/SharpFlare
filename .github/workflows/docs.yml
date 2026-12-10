@@ -46,11 +46,14 @@ jobs:
     - name: Build SharpFlare assembly and XML docs for API reference
       run: |
         mkdir -p docs/_api
-        dotnet build src/SharpFlare/SharpFlare.csproj -c Release
-        cp src/SharpFlare/bin/Release/net10.0-netwasm/SharpFlare.dll docs/_api/
-        cp src/SharpFlare/bin/Release/net10.0-netwasm/SharpFlare.xml docs/_api/
+        dotnet build src/SharpFlare/SharpFlare.csproj -c Release -f net10.0 -nr:false
+        cp src/SharpFlare/bin/Release/net10.0/SharpFlare.dll docs/_api/
+        cp src/SharpFlare/bin/Release/net10.0/SharpFlare.xml docs/_api/
 
     - name: Build documentation site
+      env:
+        npm_config_loglevel: silent
+        npm_config_update_notifier: "false"
       run: douze -s docs --no-cache --plain
 
     - uses: actions/upload-pages-artifact@v4

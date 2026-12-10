@@ -10,8 +10,17 @@ function decodeBase64ToUint8Array(base64) {
   return bytes;
 }
 
-function serializeR2Meta(obj) {
-  return JSON.stringify({
+function encodeUint8ArrayToBase64(bytes) {
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function buildR2Meta(obj) {
+  return {
     key: obj.key ?? "",
     version: obj.version ?? "",
     size: obj.size ?? 0,
@@ -20,7 +29,12 @@ function serializeR2Meta(obj) {
     uploaded: obj.uploaded instanceof Date ? obj.uploaded.toISOString() : null,
     contentType: obj.httpMetadata?.contentType ?? null,
     customMetadata: obj.customMetadata ?? null,
-  });
+    hasBody: "body" in obj && obj.body != null,
+  };
+}
+
+function serializeR2Meta(obj) {
+  return JSON.stringify(buildR2Meta(obj));
 }
 
 function parseR2PutOptions(optionsJson) {
@@ -36,6 +50,32 @@ function parseR2PutOptions(optionsJson) {
   if (Object.keys(httpMetadata).length > 0) opts.httpMetadata = httpMetadata;
   if (parsed.customMetadata) opts.customMetadata = parsed.customMetadata;
   return opts;
+}
+
+function parseR2GetOptions(optionsJson) {
+  if (!optionsJson) return undefined;
+  const parsed = JSON.parse(optionsJson);
+  const opts = {};
+  if (parsed.range) opts.range = parsed.range;
+  if (parsed.onlyIf) {
+    const onlyIf = {};
+    if (parsed.onlyIf.etagMatches != null) onlyIf.etagMatches = parsed.onlyIf.etagMatches;
+    if (parsed.onlyIf.etagDoesNotMatch != null) onlyIf.etagDoesNotMatch = parsed.onlyIf.etagDoesNotMatch;
+    if (parsed.onlyIf.uploadedBefore != null) onlyIf.uploadedBefore = new Date(parsed.onlyIf.uploadedBefore);
+    if (parsed.onlyIf.uploadedAfter != null) onlyIf.uploadedAfter = new Date(parsed.onlyIf.uploadedAfter);
+    opts.onlyIf = onlyIf;
+  }
+  return Object.keys(opts).length > 0 ? opts : undefined;
+}
+
+function decodeSqlParams(paramsJson) {
+  const rawParams = JSON.parse(paramsJson);
+  return rawParams.map((p) => {
+    if (p !== null && typeof p === "object" && typeof p.__sharpflare_bytes === "string") {
+      return decodeBase64ToUint8Array(p.__sharpflare_bytes);
+    }
+    return p;
+  });
 }
 
 function createDeferred() {
@@ -102,6 +142,14 @@ export function createSharpFlareHost() {
     },
 
     // --- Request ---
+    reqCreate(url, method, headers, textBody, bytesBody, bodyStream) {
+      const init = { method };
+      if (headers != null) init.headers = headers;
+      if (bodyStream != null) init.body = bodyStream;
+      else if (bytesBody != null) init.body = bytesBody;
+      else if (textBody != null) init.body = textBody;
+      return new Request(url, init);
+    },
     reqGetMethod(request) {
       return request.method;
     },
@@ -130,6 +178,9 @@ export function createSharpFlareHost() {
     },
     reqGetHeaders(request) {
       return request.headers;
+    },
+    reqGetBody(request) {
+      return request.body ?? null;
     },
     reqGetCfJson(request) {
       const cf = request.cf;
@@ -161,6 +212,43 @@ export function createSharpFlareHost() {
     reqClone(request) {
       return request.clone();
     },
+    async reqFormDataReadAsync(request) {
+      const fd = await request.formData();
+      const entries = [];
+      const files = [];
+      for (const [name, value] of fd.entries()) {
+        if (typeof value === "string") {
+          entries.push({ name, isFile: false, text: value });
+        } else {
+          const blobIndex = files.length;
+          files.push(value);
+          entries.push({
+            name,
+            isFile: true,
+            fileName: value.name ?? "blob",
+            contentType: value.type || "application/octet-stream",
+            size: Number(value.size ?? 0),
+            blobIndex,
+          });
+        }
+      }
+      return { metaJson: JSON.stringify(entries), files };
+    },
+    formDataGetMetaJson(fdResult) {
+      return fdResult.metaJson;
+    },
+    formDataGetFiles(fdResult) {
+      return fdResult.files;
+    },
+    async blobTextAsync(blob) {
+      return await blob.text();
+    },
+    async blobBytesAsync(blob) {
+      return new Uint8Array(await blob.arrayBuffer());
+    },
+    blobGetStream(blob) {
+      return blob.stream();
+    },
 
     // --- Headers ---
     headersCreate() {
@@ -188,6 +276,13 @@ export function createSharpFlareHost() {
       }
       return JSON.stringify(entries);
     },
+    headersGetSetCookie(headers) {
+      if (typeof headers.getSetCookie === "function") {
+        return headers.getSetCookie();
+      }
+      const single = headers.get("set-cookie");
+      return single != null ? [single] : [];
+    },
 
     // --- Response ---
     resCreateText(body, status, statusText, headers) {
@@ -201,6 +296,12 @@ export function createSharpFlareHost() {
       if (statusText != null) init.statusText = statusText;
       if (headers != null) init.headers = headers;
       return new Response(body, init);
+    },
+    resCreateStream(stream, status, statusText, headers) {
+      const init = { status };
+      if (statusText != null) init.statusText = statusText;
+      if (headers != null) init.headers = headers;
+      return new Response(stream, init);
     },
     resCreateRedirect(url, status) {
       return Response.redirect(url, status);
@@ -222,6 +323,9 @@ export function createSharpFlareHost() {
     resGetHeaders(response) {
       return response.headers;
     },
+    resGetBody(response) {
+      return response.body ?? null;
+    },
     async resTextAsync(response) {
       return await response.text();
     },
@@ -230,6 +334,45 @@ export function createSharpFlareHost() {
     },
     resClone(response) {
       return response.clone();
+    },
+
+    // --- ReadableStream & SSE TransformStream ---
+    streamGetReader(stream) {
+      return stream.getReader();
+    },
+    async streamReadChunkAsync(reader) {
+      const { done, value } = await reader.read();
+      if (done || value == null) return null;
+      if (value instanceof Uint8Array) return value;
+      if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+      return new Uint8Array(value);
+    },
+    streamReleaseReader(reader) {
+      try {
+        reader.releaseLock();
+      } catch {}
+    },
+    async streamCancelAsync(stream) {
+      try {
+        await stream.cancel();
+      } catch {}
+    },
+    sseCreateTransformStream() {
+      const ts = new TransformStream();
+      return [ts.readable, ts.writable.getWriter()];
+    },
+    async sseWriteChunkAsync(writer, bytes) {
+      await writer.write(bytes);
+    },
+    async sseCloseAsync(writer) {
+      try {
+        await writer.close();
+      } catch {}
+    },
+    async sseAbortAsync(writer, reason) {
+      try {
+        await writer.abort(reason);
+      } catch {}
     },
 
     // --- Global fetch & Service Bindings ---
@@ -307,6 +450,13 @@ export function createSharpFlareHost() {
           scriptName: e.scriptName ?? null,
           outcome: e.outcome ?? null,
           eventTimestamp: typeof e.eventTimestamp === "number" ? e.eventTimestamp : null,
+          request: e.event?.request
+            ? {
+                method: e.event.request.method ?? null,
+                url: e.event.request.url ?? null,
+                status: typeof e.event?.response?.status === "number" ? e.event.response.status : null,
+              }
+            : null,
           logsJson: JSON.stringify(e.logs ?? []),
           exceptionsJson: JSON.stringify(e.exceptions ?? []),
         }))
@@ -364,8 +514,9 @@ export function createSharpFlareHost() {
     },
 
     // --- R2 Object Storage ---
-    async r2GetAsync(bucket, key) {
-      const obj = await bucket.get(key);
+    async r2GetAsync(bucket, key, optionsJson) {
+      const opts = parseR2GetOptions(optionsJson);
+      const obj = opts !== undefined ? await bucket.get(key, opts) : await bucket.get(key);
       return obj ?? null;
     },
     async r2HeadAsync(bucket, key) {
@@ -380,6 +531,10 @@ export function createSharpFlareHost() {
       const obj = await bucket.put(key, value, parseR2PutOptions(optionsJson));
       return obj ?? null;
     },
+    async r2PutStreamAsync(bucket, key, stream, optionsJson) {
+      const obj = await bucket.put(key, stream, parseR2PutOptions(optionsJson));
+      return obj ?? null;
+    },
     async r2DeleteAsync(bucket, keys) {
       await bucket.delete(keys.length === 1 ? keys[0] : keys);
     },
@@ -391,7 +546,7 @@ export function createSharpFlareHost() {
       if (delimiter != null) opts.delimiter = delimiter;
       const res = await bucket.list(opts);
       return JSON.stringify({
-        objects: (res.objects ?? []).map((o) => JSON.parse(serializeR2Meta(o))),
+        objects: (res.objects ?? []).map(buildR2Meta),
         truncated: Boolean(res.truncated),
         cursor: res.cursor ?? null,
         delimitedPrefixes: res.delimitedPrefixes ?? [],
@@ -399,6 +554,9 @@ export function createSharpFlareHost() {
     },
     r2ObjectMetadataJson(r2Object) {
       return serializeR2Meta(r2Object);
+    },
+    r2ObjectGetBody(r2Object) {
+      return r2Object.body ?? null;
     },
     async r2ObjectTextAsync(r2Object) {
       return await r2Object.text();
@@ -412,14 +570,7 @@ export function createSharpFlareHost() {
       return db.prepare(query);
     },
     d1BindJson(stmt, paramsJson) {
-      const rawParams = JSON.parse(paramsJson);
-      const bound = rawParams.map((p) => {
-        if (p !== null && typeof p === "object" && typeof p.__sharpflare_bytes === "string") {
-          return decodeBase64ToUint8Array(p.__sharpflare_bytes);
-        }
-        return p;
-      });
-      return stmt.bind(...bound);
+      return stmt.bind(...decodeSqlParams(paramsJson));
     },
     async d1AllJsonAsync(stmt) {
       const res = await stmt.all();
@@ -550,11 +701,25 @@ export function createSharpFlareHost() {
       const val = await storage.get(key);
       return val === undefined ? null : JSON.stringify(val);
     },
+    async doStorageGetManyJsonAsync(storage, keys) {
+      const map = await storage.get(keys);
+      const obj = Object.create(null);
+      for (const [k, v] of map.entries()) {
+        obj[k] = v;
+      }
+      return JSON.stringify(obj);
+    },
     async doStoragePutJsonAsync(storage, key, jsonValue) {
       await storage.put(key, JSON.parse(jsonValue));
     },
+    async doStoragePutManyJsonAsync(storage, entriesJson) {
+      await storage.put(JSON.parse(entriesJson));
+    },
     async doStorageDeleteAsync(storage, key) {
       return Boolean(await storage.delete(key));
+    },
+    async doStorageDeleteManyAsync(storage, keys) {
+      return Number(await storage.delete(keys));
     },
     async doStorageDeleteAllAsync(storage) {
       await storage.deleteAll();
@@ -581,6 +746,32 @@ export function createSharpFlareHost() {
     async doStorageDeleteAlarmAsync(storage) {
       await storage.deleteAlarm();
     },
+    doSqlGetDatabaseSize(storage) {
+      return Number(storage.sql?.databaseSize ?? 0);
+    },
+    doSqlExecJson(storage, query, paramsJson) {
+      const bound = decodeSqlParams(paramsJson);
+      const cursor = storage.sql.exec(query, ...bound);
+      const rows = cursor.toArray().map((row) => {
+        const converted = Object.create(null);
+        for (const [k, v] of Object.entries(row)) {
+          if (v instanceof ArrayBuffer) {
+            converted[k] = encodeUint8ArrayToBase64(new Uint8Array(v));
+          } else if (ArrayBuffer.isView(v)) {
+            converted[k] = encodeUint8ArrayToBase64(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
+          } else {
+            converted[k] = v;
+          }
+        }
+        return converted;
+      });
+      return JSON.stringify({
+        columnNames: cursor.columnNames ?? [],
+        rowsRead: cursor.rowsRead ?? 0,
+        rowsWritten: cursor.rowsWritten ?? 0,
+        rows,
+      });
+    },
 
     // --- Workers AI ---
     async aiRunJsonAsync(ai, model, inputJson) {
@@ -595,6 +786,14 @@ export function createSharpFlareHost() {
         return new Uint8Array(await new Response(res).arrayBuffer());
       }
       return new TextEncoder().encode(JSON.stringify(res));
+    },
+    async aiRunStreamAsync(ai, model, inputJson) {
+      const res = await ai.run(model, JSON.parse(inputJson));
+      if (res instanceof ReadableStream) return res;
+      if (res instanceof Uint8Array || res instanceof ArrayBuffer) {
+        return new Response(res).body;
+      }
+      return new Response(JSON.stringify(res)).body;
     },
 
     // --- Vectorize ---
@@ -629,6 +828,42 @@ export function createSharpFlareHost() {
         user: hyperdrive.user ?? "",
         password: hyperdrive.password ?? "",
         database: hyperdrive.database ?? "",
+      });
+    },
+
+    // --- Direct TCP/TLS Sockets (cloudflare:sockets) ---
+    async socketConnectAsync(hostname, port, optionsJson) {
+      const { connect } = await import("cloudflare:sockets");
+      const opts = optionsJson != null ? JSON.parse(optionsJson) : undefined;
+      const socket = connect({ hostname, port }, opts);
+      await socket.opened;
+      return socket;
+    },
+    socketGetReadable(socket) {
+      return socket.readable;
+    },
+    async socketWriteAsync(socket, bytes) {
+      const writer = socket.writable.getWriter();
+      try {
+        await writer.write(bytes);
+      } finally {
+        writer.releaseLock();
+      }
+    },
+    socketStartTls(socket, expectedServerHostname) {
+      const opts = expectedServerHostname != null ? { expectedServerHostname } : undefined;
+      return socket.startTls(opts);
+    },
+    async socketCloseAsync(socket) {
+      await socket.close();
+    },
+    async socketGetInfoJson(socket) {
+      const info = await socket.opened;
+      return JSON.stringify({
+        remoteAddress: info?.remoteAddress ?? null,
+        localAddress: info?.localAddress ?? null,
+        upgraded: Boolean(socket.upgraded),
+        secureTransport: socket.secureTransport ?? null,
       });
     },
 

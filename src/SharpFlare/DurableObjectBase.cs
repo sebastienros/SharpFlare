@@ -6,10 +6,11 @@ namespace SharpFlare;
 /// Base class for Cloudflare Durable Objects written in C# with SharpFlare.
 /// Decorate your subclass with <see cref="DurableObjectAttribute"/>.
 /// </summary>
-public abstract class DurableObjectBase
+public abstract class DurableObjectBase : IDisposable
 {
     private CfDurableObjectState? _state;
     private CfEnv? _env;
+    private bool _disposed;
 
     /// <summary>
     /// The Durable Object's persistent state and transactional storage.
@@ -59,4 +60,23 @@ public abstract class DurableObjectBase
     /// </summary>
     public virtual Task WebSocketErrorAsync(CfWebSocket webSocket, string error)
         => Task.CompletedTask;
+
+    protected virtual void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _state?.Dispose();
+            _state = null;
+            _env?.Dispose();
+            _env = null;
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        Dispose(true);
+        GC.SuppressFinalize(this);
+    }
 }

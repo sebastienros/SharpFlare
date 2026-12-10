@@ -1,3 +1,4 @@
+#if NETWASM
 using System.Runtime.InteropServices.JavaScript;
 
 namespace SharpFlare.Interop;
@@ -43,6 +44,9 @@ internal static partial class CfInterop
 
     // --- Request ---
 
+    [JSImport("reqCreate", HostModule)]
+    internal static partial JSObject ReqCreate(string url, string method, JSObject? headers, string? textBody, byte[]? bytesBody, JSObject? bodyStream);
+
     [JSImport("reqGetMethod", HostModule)]
     internal static partial string ReqGetMethod(JSObject request);
 
@@ -64,6 +68,9 @@ internal static partial class CfInterop
     [JSImport("reqGetHeaders", HostModule)]
     internal static partial JSObject ReqGetHeaders(JSObject request);
 
+    [JSImport("reqGetBody", HostModule)]
+    internal static partial JSObject? ReqGetBody(JSObject request);
+
     [JSImport("reqGetCfJson", HostModule)]
     internal static partial string? ReqGetCfJson(JSObject request);
 
@@ -75,6 +82,24 @@ internal static partial class CfInterop
 
     [JSImport("reqClone", HostModule)]
     internal static partial JSObject ReqClone(JSObject request);
+
+    [JSImport("reqFormDataReadAsync", HostModule)]
+    internal static partial Task<JSObject> ReqFormDataReadAsync(JSObject request);
+
+    [JSImport("formDataGetMetaJson", HostModule)]
+    internal static partial string FormDataGetMetaJson(JSObject fdResult);
+
+    [JSImport("formDataGetFiles", HostModule)]
+    internal static partial JSObject[] FormDataGetFiles(JSObject fdResult);
+
+    [JSImport("blobTextAsync", HostModule)]
+    internal static partial Task<string> BlobTextAsync(JSObject blob);
+
+    [JSImport("blobBytesAsync", HostModule)]
+    internal static partial Task<byte[]> BlobBytesAsync(JSObject blob);
+
+    [JSImport("blobGetStream", HostModule)]
+    internal static partial JSObject BlobGetStream(JSObject blob);
 
     // --- Headers ---
 
@@ -99,6 +124,9 @@ internal static partial class CfInterop
     [JSImport("headersEntriesJson", HostModule)]
     internal static partial string HeadersEntriesJson(JSObject headers);
 
+    [JSImport("headersGetSetCookie", HostModule)]
+    internal static partial string[] HeadersGetSetCookie(JSObject headers);
+
     // --- Response ---
 
     [JSImport("resCreateText", HostModule)]
@@ -106,6 +134,9 @@ internal static partial class CfInterop
 
     [JSImport("resCreateBytes", HostModule)]
     internal static partial JSObject ResCreateBytes(byte[] body, int status, string? statusText, JSObject? headers);
+
+    [JSImport("resCreateStream", HostModule)]
+    internal static partial JSObject ResCreateStream(JSObject stream, int status, string? statusText, JSObject? headers);
 
     [JSImport("resCreateRedirect", HostModule)]
     internal static partial JSObject ResCreateRedirect(string url, int status);
@@ -125,6 +156,9 @@ internal static partial class CfInterop
     [JSImport("resGetHeaders", HostModule)]
     internal static partial JSObject ResGetHeaders(JSObject response);
 
+    [JSImport("resGetBody", HostModule)]
+    internal static partial JSObject? ResGetBody(JSObject response);
+
     [JSImport("resTextAsync", HostModule)]
     internal static partial Task<string> ResTextAsync(JSObject response);
 
@@ -133,6 +167,32 @@ internal static partial class CfInterop
 
     [JSImport("resClone", HostModule)]
     internal static partial JSObject ResClone(JSObject response);
+
+    // --- Streams & SSE ---
+
+    [JSImport("streamGetReader", HostModule)]
+    internal static partial JSObject StreamGetReader(JSObject stream);
+
+    [JSImport("streamReadChunkAsync", HostModule)]
+    internal static partial Task<byte[]?> StreamReadChunkAsync(JSObject reader);
+
+    [JSImport("streamReleaseReader", HostModule)]
+    internal static partial void StreamReleaseReader(JSObject reader);
+
+    [JSImport("streamCancelAsync", HostModule)]
+    internal static partial Task StreamCancelAsync(JSObject stream);
+
+    [JSImport("sseCreateTransformStream", HostModule)]
+    internal static partial JSObject[] SseCreateTransformStream();
+
+    [JSImport("sseWriteChunkAsync", HostModule)]
+    internal static partial Task SseWriteChunkAsync(JSObject writer, byte[] bytes);
+
+    [JSImport("sseCloseAsync", HostModule)]
+    internal static partial Task SseCloseAsync(JSObject writer);
+
+    [JSImport("sseAbortAsync", HostModule)]
+    internal static partial Task SseAbortAsync(JSObject writer, string reason);
 
     // --- Global fetch & Service Bindings ---
 
@@ -216,7 +276,7 @@ internal static partial class CfInterop
     // --- R2 Object Storage ---
 
     [JSImport("r2GetAsync", HostModule)]
-    internal static partial Task<JSObject?> R2GetAsync(JSObject bucket, string key);
+    internal static partial Task<JSObject?> R2GetAsync(JSObject bucket, string key, string? optionsJson);
 
     [JSImport("r2HeadAsync", HostModule)]
     internal static partial Task<JSObject?> R2HeadAsync(JSObject bucket, string key);
@@ -227,6 +287,9 @@ internal static partial class CfInterop
     [JSImport("r2PutBytesAsync", HostModule)]
     internal static partial Task<JSObject?> R2PutBytesAsync(JSObject bucket, string key, byte[] value, string? optionsJson);
 
+    [JSImport("r2PutStreamAsync", HostModule)]
+    internal static partial Task<JSObject?> R2PutStreamAsync(JSObject bucket, string key, JSObject stream, string? optionsJson);
+
     [JSImport("r2DeleteAsync", HostModule)]
     internal static partial Task R2DeleteAsync(JSObject bucket, string[] keys);
 
@@ -235,6 +298,9 @@ internal static partial class CfInterop
 
     [JSImport("r2ObjectMetadataJson", HostModule)]
     internal static partial string R2ObjectMetadataJson(JSObject r2Object);
+
+    [JSImport("r2ObjectGetBody", HostModule)]
+    internal static partial JSObject? R2ObjectGetBody(JSObject r2Object);
 
     [JSImport("r2ObjectTextAsync", HostModule)]
     internal static partial Task<string> R2ObjectTextAsync(JSObject r2Object);
@@ -347,11 +413,20 @@ internal static partial class CfInterop
     [JSImport("doStorageGetJsonAsync", HostModule)]
     internal static partial Task<string?> DoStorageGetJsonAsync(JSObject storage, string key);
 
+    [JSImport("doStorageGetManyJsonAsync", HostModule)]
+    internal static partial Task<string> DoStorageGetManyJsonAsync(JSObject storage, string[] keys);
+
     [JSImport("doStoragePutJsonAsync", HostModule)]
     internal static partial Task DoStoragePutJsonAsync(JSObject storage, string key, string jsonValue);
 
+    [JSImport("doStoragePutManyJsonAsync", HostModule)]
+    internal static partial Task DoStoragePutManyJsonAsync(JSObject storage, string entriesJson);
+
     [JSImport("doStorageDeleteAsync", HostModule)]
     internal static partial Task<bool> DoStorageDeleteAsync(JSObject storage, string key);
+
+    [JSImport("doStorageDeleteManyAsync", HostModule)]
+    internal static partial Task<int> DoStorageDeleteManyAsync(JSObject storage, string[] keys);
 
     [JSImport("doStorageDeleteAllAsync", HostModule)]
     internal static partial Task DoStorageDeleteAllAsync(JSObject storage);
@@ -368,6 +443,12 @@ internal static partial class CfInterop
     [JSImport("doStorageDeleteAlarmAsync", HostModule)]
     internal static partial Task DoStorageDeleteAlarmAsync(JSObject storage);
 
+    [JSImport("doSqlGetDatabaseSize", HostModule)]
+    internal static partial double DoSqlGetDatabaseSize(JSObject storage);
+
+    [JSImport("doSqlExecJson", HostModule)]
+    internal static partial string DoSqlExecJson(JSObject storage, string query, string paramsJson);
+
     // --- Workers AI ---
 
     [JSImport("aiRunJsonAsync", HostModule)]
@@ -375,6 +456,9 @@ internal static partial class CfInterop
 
     [JSImport("aiRunBytesAsync", HostModule)]
     internal static partial Task<byte[]> AiRunBytesAsync(JSObject ai, string model, string inputJson);
+
+    [JSImport("aiRunStreamAsync", HostModule)]
+    internal static partial Task<JSObject> AiRunStreamAsync(JSObject ai, string model, string inputJson);
 
     // --- Vectorize ---
 
@@ -397,6 +481,26 @@ internal static partial class CfInterop
 
     [JSImport("hyperdriveGetInfoJson", HostModule)]
     internal static partial string HyperdriveGetInfoJson(JSObject hyperdrive);
+
+    // --- Direct TCP/TLS Sockets (cloudflare:sockets) ---
+
+    [JSImport("socketConnectAsync", HostModule)]
+    internal static partial Task<JSObject> SocketConnectAsync(string hostname, int port, string? optionsJson);
+
+    [JSImport("socketGetReadable", HostModule)]
+    internal static partial JSObject SocketGetReadable(JSObject socket);
+
+    [JSImport("socketWriteAsync", HostModule)]
+    internal static partial Task SocketWriteAsync(JSObject socket, byte[] bytes);
+
+    [JSImport("socketStartTls", HostModule)]
+    internal static partial JSObject SocketStartTls(JSObject socket, string? expectedServerHostname);
+
+    [JSImport("socketCloseAsync", HostModule)]
+    internal static partial Task SocketCloseAsync(JSObject socket);
+
+    [JSImport("socketGetInfoJson", HostModule)]
+    internal static partial Task<string> SocketGetInfoJson(JSObject socket);
 
     // --- WebSockets ---
 
@@ -424,3 +528,4 @@ internal static partial class CfInterop
     [JSImport("wsOnError", HostModule)]
     internal static partial void WsOnError(JSObject ws, Action<string> handler);
 }
+#endif

@@ -56,15 +56,15 @@ public sealed class GenerateSharpFlareWorkerTaskTests : IDisposable
         File.WriteAllText(Path.Combine(targetDir, "runtime-layout.json"), "{\"target\":\"wasm32\"}");
         File.WriteAllText(hostScript, "export function createSharpFlareHost() { return {}; }");
 
-        // Mix of required browser/edge modules and excluded Node-only / filesystem modules
+        // Mix of required browser/edge modules and excluded Node-only / local launcher modules
         File.WriteAllText(Path.Combine(hostingDir, "raw-export-session.mjs"), "export function openRawExportSession() {}");
         File.WriteAllText(Path.Combine(hostingDir, "wasi-platform.mjs"), "export function createWasiPlatform() {}");
-        File.WriteAllText(Path.Combine(hostingDir, "wasi-filesystem.mjs"), "// should be excluded");
+        File.WriteAllText(Path.Combine(hostingDir, "wasi-filesystem.mjs"), "export function createWasiFilesystem() {}");
         File.WriteAllText(Path.Combine(hostingDir, "launcher-node.mjs"), "// should be excluded");
         File.WriteAllText(Path.Combine(hostingDir, "local-runner.mjs"), "// should be excluded");
         File.WriteAllText(Path.Combine(hostingDir, "local.mjs"), "// should be excluded");
-        File.WriteAllText(Path.Combine(hostingDir, "node-web-platform.mjs"), "// should be excluded");
-        File.WriteAllText(Path.Combine(hostingDir, "wasi-tls-node.mjs"), "// should be excluded");
+        File.WriteAllText(Path.Combine(hostingDir, "node-web-platform.mjs"), "import fs from \"node:fs\";");
+        File.WriteAllText(Path.Combine(hostingDir, "wasi-tls-node.mjs"), "import tls from 'node:tls';");
 
         var engine = new MockBuildEngine();
         var task = new GenerateSharpFlareWorkerTask
@@ -92,6 +92,7 @@ public sealed class GenerateSharpFlareWorkerTaskTests : IDisposable
                 { "name": "sharpflare_queue" },
                 { "name": "sharpflare_tail" },
                 { "name": "sharpflare_do_create_Counter" },
+                { "name": "sharpflare_do_release_Counter" },
                 { "name": "sharpflare_do_fetch_Counter" },
                 { "name": "sharpflare_do_alarm_Counter" },
                 { "name": "sharpflare_do_ws_message_Counter" },
@@ -112,7 +113,12 @@ public sealed class GenerateSharpFlareWorkerTaskTests : IDisposable
         var shim = File.ReadAllText(Path.Combine(outputDir, "shim.mjs"));
         Assert.Contains("import wasmModule from \"./FullWorker.wasm\";", shim);
         Assert.Contains("new WebAssembly.Instance(module, imports)", shim);
+        Assert.Contains("createConsoleChannel", shim);
+        Assert.Contains("flushConsole()", shim);
+        Assert.Contains("new FinalizationRegistry", shim);
+        Assert.Contains("sharpflare_do_release_Counter", shim);
         Assert.DoesNotContain("wasi-filesystem.mjs", shim);
+        Assert.Contains("filesystem: null,", shim);
         Assert.Contains("worker.fetch = async function fetch(request, env, ctx)", shim);
         Assert.Contains("worker.scheduled = async function scheduled(controller, env, ctx)", shim);
         Assert.Contains("worker.queue = async function queue(batch, env, ctx)", shim);
@@ -124,11 +130,11 @@ public sealed class GenerateSharpFlareWorkerTaskTests : IDisposable
         Assert.Contains("async webSocketClose(ws, code, reason, wasClean)", shim);
         Assert.Contains("async webSocketError(ws, error)", shim);
 
-        // Verify excluded files are NOT copied to netwasm/
+        // Verify netwasm/ contents: wasi-filesystem.mjs is preserved on disk (only bundled if imported), while Node/local modules are excluded
         var netwasmDir = Path.Combine(outputDir, "netwasm");
         Assert.True(File.Exists(Path.Combine(netwasmDir, "raw-export-session.mjs")));
         Assert.True(File.Exists(Path.Combine(netwasmDir, "wasi-platform.mjs")));
-        Assert.False(File.Exists(Path.Combine(netwasmDir, "wasi-filesystem.mjs")));
+        Assert.True(File.Exists(Path.Combine(netwasmDir, "wasi-filesystem.mjs")));
         Assert.False(File.Exists(Path.Combine(netwasmDir, "launcher-node.mjs")));
         Assert.False(File.Exists(Path.Combine(netwasmDir, "local-runner.mjs")));
         Assert.False(File.Exists(Path.Combine(netwasmDir, "local.mjs")));
@@ -171,6 +177,41 @@ public sealed class GenerateSharpFlareWorkerTaskTests : IDisposable
         Assert.DoesNotContain("worker.queue =", shim);
         Assert.DoesNotContain("worker.tail =", shim);
         Assert.DoesNotContain("export class ", shim);
+    }
+
+    [Fact]
+    public void Execute_WasmWithWasiFilesystemImport_EmitsCreateWasiFilesystemInShim()
+    {
+        var (task, engine, outputDir) = CreateTask("{\"exports\":[{\"name\":\"sharpflare_fetch\"}]}", "FsWorker");
+
+        // Build minimal valid Wasm binary with Import Section (id = 2) importing wasi:filesystem/types@0.3.2 :: descriptor (func type 0)
+        var modBytes = System.Text.Encoding.UTF8.GetBytes("wasi:filesystem/types@0.3.2");
+        var fieldBytes = System.Text.Encoding.UTF8.GetBytes("descriptor");
+        var payload = new List<byte>();
+        payload.Add(0x01); // 1 import
+        payload.Add((byte)modBytes.Length);
+        payload.AddRange(modBytes);
+        payload.Add((byte)fieldBytes.Length);
+        payload.AddRange(fieldBytes);
+        payload.Add(0x00); // kind = func
+        payload.Add(0x00); // type index = 0
+
+        var wasm = new List<byte> { 0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00 };
+        wasm.Add(0x02); // Import section ID
+        wasm.Add((byte)payload.Count); // < 128 bytes fits single LEB128 byte
+        wasm.AddRange(payload);
+
+        var wasmBytes = wasm.ToArray();
+        Assert.True(GenerateSharpFlareWorkerTask.WasmImportsFilesystem(wasmBytes));
+        File.WriteAllBytes(Path.Combine(task.TargetDir, "FsWorker.wasm"), wasmBytes);
+
+        Assert.True(task.Execute());
+        Assert.Empty(engine.Errors);
+
+        var shim = File.ReadAllText(Path.Combine(outputDir, "shim.mjs"));
+        Assert.Contains("import { createWasiFilesystem } from \"./netwasm/wasi-filesystem.mjs\";", shim);
+        Assert.Contains("createWasiFilesystem(", shim);
+        Assert.Contains("filesystem: fsScope,", shim);
     }
 
     [Fact]

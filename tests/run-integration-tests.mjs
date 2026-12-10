@@ -44,7 +44,7 @@ async function startWrangler(args, cwd, port) {
   proc.stdout.on("data", (d) => { logs += d.toString(); });
   proc.stderr.on("data", (d) => { logs += d.toString(); });
 
-  const deadline = Date.now() + 45_000;
+  const deadline = Date.now() + 120_000;
   const readyMarker = `127.0.0.1:${port}`;
   while (Date.now() < deadline) {
     if (proc.exitCode !== null) {
@@ -100,23 +100,28 @@ async function testHelloWorker() {
   const dir = path.join(rootDir, "samples", "HelloWorker");
   const server = await startWrangler(["--var", "API_SECRET:test-secret-123"], dir, 18801);
   try {
-    // 1. Root info JSON + middleware header
+    // 1. Root info JSON + middleware header + CORS
     const r1 = await fetch(`${server.url}/`);
     if (r1.status !== 200) {
       throw new Error(`GET / returned ${r1.status}: ${await r1.text()}\nWrangler logs:\n${server.getLogs()}`);
     }
     assert.equal(r1.status, 200);
     assert.equal(r1.headers.get("x-powered-by"), "SharpFlare/NetWasm");
+    assert.equal(r1.headers.get("access-control-allow-origin"), "*");
     const info = await r1.json();
     assert.equal(info.Environment, "local-dev");
     assert.equal(info.HasApiSecret, true);
     assert.equal(info.Method, "GET");
     assert.equal(info.Path, "/");
 
-    // 2. Route param + query string
+    // 2. Route param + query string + HEAD fallback
     const r2 = await fetch(`${server.url}/hello/SharpFlare?greeting=Bonjour`);
     assert.equal(r2.status, 200);
     assert.equal(await r2.text(), "Bonjour, SharpFlare from C# on Cloudflare Workers!");
+
+    const rHead = await fetch(`${server.url}/hello/SharpFlare`, { method: "HEAD" });
+    assert.equal(rHead.status, 200);
+    assert.equal(await rHead.text(), "");
 
     // 3. Secret check (401 then 200)
     const r3a = await fetch(`${server.url}/secret-check`);
@@ -127,7 +132,17 @@ async function testHelloWorker() {
     assert.equal(r3b.status, 200);
     assert.equal(await r3b.text(), "Authorized");
 
-    // 4. POST JSON echo
+    // 4. POST JSON echo + CORS preflight
+    const rPreflight = await fetch(`${server.url}/echo`, {
+      method: "OPTIONS",
+      headers: {
+        Origin: "https://example.com",
+        "Access-Control-Request-Method": "POST",
+      },
+    });
+    assert.equal(rPreflight.status, 204);
+    assert.equal(rPreflight.headers.get("access-control-allow-origin"), "*");
+
     const r4 = await fetch(`${server.url}/echo?tag=v1`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -140,22 +155,52 @@ async function testHelloWorker() {
     assert.equal(echo.Reversed, "eralFprahS");
     assert.equal(echo.Tag, "v1");
 
-    // 5. Binary bytes
+    // 5. Cookies
+    const rCookies = await fetch(`${server.url}/cookies`, {
+      headers: { Cookie: "session=hello-cookie" },
+    });
+    assert.equal(rCookies.status, 200);
+    assert.equal(await rCookies.text(), "cookie=hello-cookie");
+    const setCookies = rCookies.headers.getSetCookie();
+    assert.equal(setCookies.length, 2);
+    assert.ok(setCookies.some((c) => c.startsWith("session=abc;")));
+    assert.ok(setCookies.some((c) => c.startsWith("theme=dark;")));
+
+    // 6. Multipart FormData
+    const form = new FormData();
+    form.append("title", "hello-upload");
+    form.append("file", new Blob(["file-bytes-content"], { type: "text/plain" }), "note.txt");
+    const rForm = await fetch(`${server.url}/form`, { method: "POST", body: form });
+    assert.equal(rForm.status, 200);
+    const formEcho = await rForm.json();
+    assert.equal(formEcho.Title, "hello-upload");
+    assert.equal(formEcho.FileSummary, "note.txt:18:file-bytes-content");
+
+    // 7. Server-Sent Events (SSE)
+    const rSse = await fetch(`${server.url}/sse`);
+    assert.equal(rSse.status, 200);
+    assert.ok((rSse.headers.get("content-type") ?? "").includes("text/event-stream"));
+    const sseText = await rSse.text();
+    assert.ok(sseText.includes("event: update\n"));
+    assert.ok(sseText.includes("data: tick-1\n"));
+    assert.ok(sseText.includes("data: tick-2\n"));
+
+    // 8. Binary bytes & wildcard
     const r5 = await fetch(`${server.url}/bytes`);
     assert.equal(r5.status, 200);
     const buf = new Uint8Array(await r5.arrayBuffer());
     assert.equal(new TextDecoder().decode(buf), "SharpFlare binary payload");
 
-    // 6. Wildcard route
     const r6 = await fetch(`${server.url}/files/docs/2026/readme.md`);
     assert.equal(r6.status, 200);
     assert.equal(await r6.text(), "Wildcard path: docs/2026/readme.md");
 
-    // 7. 404 and 405
+    // 9. 404 and 405 with RFC 9110 Allow header
     const r7 = await fetch(`${server.url}/does-not-exist`);
     assert.equal(r7.status, 404);
     const r8 = await fetch(`${server.url}/`, { method: "DELETE" });
     assert.equal(r8.status, 405);
+    assert.equal(r8.headers.get("allow"), "GET, HEAD");
   } finally {
     await server.stop();
   }
@@ -202,7 +247,7 @@ async function testStorageWorker() {
     assert.equal((await fetch(`${server.url}/kv/hello`, { method: "DELETE" })).status, 204);
     assert.equal((await fetch(`${server.url}/kv/hello`)).status, 404);
 
-    // R2
+    // R2 zero-copy streaming + conditional If-None-Match 304
     const putR2 = await fetch(`${server.url}/r2/sample.txt`, {
       method: "PUT",
       headers: { "content-type": "text/plain" },
@@ -212,13 +257,18 @@ async function testStorageWorker() {
     const getR2 = await fetch(`${server.url}/r2/sample.txt`);
     assert.equal(getR2.status, 200);
     assert.equal(await getR2.text(), "hello-r2-storage");
-    assert.ok(getR2.headers.get("etag"));
+    const etag = getR2.headers.get("etag");
+    assert.ok(etag);
+    const r2NotModified = await fetch(`${server.url}/r2/sample.txt`, {
+      headers: { "if-none-match": etag },
+    });
+    assert.equal(r2NotModified.status, 304);
     const r2List = await (await fetch(`${server.url}/r2`)).json();
     assert.ok(r2List.Keys.includes("sample.txt"));
     assert.equal((await fetch(`${server.url}/r2/sample.txt`, { method: "DELETE" })).status, 204);
     assert.equal((await fetch(`${server.url}/r2/sample.txt`)).status, 404);
 
-    // D1
+    // D1 CRUD + 64-bit integer precision (> 2^53 - 1)
     assert.equal((await fetch(`${server.url}/d1/init`, { method: "POST" })).status, 200);
     const ins1 = await fetch(`${server.url}/d1/notes`, {
       method: "POST",
@@ -228,6 +278,10 @@ async function testStorageWorker() {
     assert.equal(ins1.status, 201);
     const notes = await (await fetch(`${server.url}/d1/notes`)).json();
     assert.ok(notes.Notes.some((n) => n.title === "First Note" && n.body === "Stored in D1 from C#"));
+
+    const bigIntRes = await fetch(`${server.url}/d1/bigint/9007199254740993`, { method: "POST" });
+    assert.equal(bigIntRes.status, 200);
+    assert.equal(await bigIntRes.text(), "9007199254740993");
   } finally {
     await server.stop();
   }
@@ -249,6 +303,10 @@ async function testDurableObjectWorker() {
 
     const v3 = await (await fetch(`${server.url}/counter/${key}/decrement`, { method: "POST" })).json();
     assert.equal(v3.Value, 1);
+
+    // Embedded Durable Object SQLite audit log (State.Storage.Sql)
+    const evRes = await (await fetch(`${server.url}/counter/${key}/events`)).json();
+    assert.equal(evRes.EventCount, 3);
 
     // Schedule Durable Object Alarm (250ms) and verify AlarmAsync fires!
     await fetch(`${server.url}/counter/${key}/schedule-alarm`, { method: "POST" });
@@ -341,10 +399,10 @@ async function testServiceBindingsAndWebSocket() {
 
 async function main() {
   console.log("SharpFlare End-to-End Integration Tests (Cloudflare workerd via Wrangler)");
-  await runSuite("HelloWorker (HTTP Router, Vars, Secrets, JSON, Bytes, WaitUntil)", testHelloWorker);
+  await runSuite("HelloWorker (HTTP Router, CORS, Cookies, FormData, SSE, Vars, Secrets, WaitUntil)", testHelloWorker);
   await runSuite("ScheduledWorker (Cron Triggers + KV)", testScheduledWorker);
-  await runSuite("StorageWorker (KV + R2 + D1 SQL)", testStorageWorker);
-  await runSuite("DurableObjectWorker (Stateful Counter + Alarms)", testDurableObjectWorker);
+  await runSuite("StorageWorker (KV + R2 Streaming/304 + D1 SQL/64-bit)", testStorageWorker);
+  await runSuite("DurableObjectWorker (Stateful Counter + SQLite + Alarms)", testDurableObjectWorker);
   await runSuite("QueueWorker (Queues Producer + Consumer)", testQueueWorker);
   await runSuite("ServiceBindingsWorker (Worker-to-Worker RPC + WebSockets)", testServiceBindingsAndWebSocket);
   console.log("\n🎉 ALL SHARPFLARE WORKERD INTEGRATION TESTS PASSED!");

@@ -10,5 +10,29 @@
   "tags": {
     "language": "C#",
     "type": "project"
+  },
+  "symbols": {
+    "WorkerSlugSeparated": {
+      "type": "generated",
+      "generator": "regex",
+      "dataType": "string",
+      "parameters": {
+        "source": "name",
+        "steps": [
+          { "regex": "([a-z0-9])([A-Z])", "replacement": "$1-$2" },
+          { "regex": "[^A-Za-z0-9-]+", "replacement": "-" },
+          { "regex": "^-+|-+$", "replacement": "" }
+        ]
+      }
+    },
+    "WorkerSlug": {
+      "type": "generated",
+      "generator": "casing",
+      "parameters": {
+        "source": "WorkerSlugSeparated",
+        "toLower": true
+      },
+      "replaces": "sharpflare-scheduled-worker"
+    }
   }
 }

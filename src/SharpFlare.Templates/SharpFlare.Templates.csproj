@@ -13,10 +13,65 @@
     <NoDefaultExcludes>true</NoDefaultExcludes>
   </PropertyGroup>
 
+  <UsingTask TaskName="_StampTemplateVersionTask"
+             TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Files ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+      <SdkVersion ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Text" />
+      <Code Type="Fragment" Language="cs">
+        <![CDATA[
+        foreach (var item in Files)
+        {
+            var path = item.ItemSpec;
+            var text = File.ReadAllText(path);
+            var updated = text.Replace("__SHARPFLARE_VERSION__", SdkVersion);
+            if (!string.Equals(text, updated, StringComparison.Ordinal))
+            {
+                File.WriteAllText(path, updated, new UTF8Encoding(false));
+            }
+        }
+        ]]>
+      </Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="StageSharpFlareTemplates"
+          BeforeTargets="BeforeBuild;GenerateNuspec;_GetPackageFiles">
+    <PropertyGroup>
+      <_StagedTemplatesDir>$(IntermediateOutputPath)staged-templates/</_StagedTemplatesDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <_RawTemplateFiles Include="templates\**\*"
+                         Exclude="templates\**\bin\**;templates\**\obj\**;templates\**\build\**;templates\**\.wrangler\**" />
+    </ItemGroup>
+
+    <RemoveDir Directories="$(_StagedTemplatesDir)" Condition="Exists('$(_StagedTemplatesDir)')" />
+    <Copy SourceFiles="@(_RawTemplateFiles)"
+          DestinationFiles="@(_RawTemplateFiles->'$(_StagedTemplatesDir)%(RecursiveDir)%(Filename)%(Extension)')"
+          OverwriteReadOnlyFiles="true" />
+
+    <ItemGroup>
+      <_StagedCsprojFiles Include="$(_StagedTemplatesDir)**\*.csproj" />
+    </ItemGroup>
+    <_StampTemplateVersionTask Files="@(_StagedCsprojFiles)" SdkVersion="$(PackageVersion)" />
+
+    <ItemGroup>
+      <Content Remove="@(Content)" />
+      <Content Include="$(_StagedTemplatesDir)**\*"
+               Pack="true"
+               PackagePath="content/%(RecursiveDir)%(Filename)%(Extension)" />
+    </ItemGroup>
+  </Target>
+
   <ItemGroup>
     <None Include="..\..\assets\icon.png" Pack="true" PackagePath="" Visible="false" />
     <None Include="..\..\README.md" Pack="true" PackagePath="" Visible="false" />
-    <Content Include="templates\**\*" Exclude="templates\**\bin\**;templates\**\obj\**;templates\**\build\**" />
     <Compile Remove="**\*" />
   </ItemGroup>
 </Project>

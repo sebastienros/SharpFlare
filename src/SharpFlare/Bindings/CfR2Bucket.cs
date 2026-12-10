@@ -17,6 +17,36 @@ public sealed class CfR2PutOptions
     public Dictionary<string, string>? CustomMetadata { get; set; }
 }
 
+/// <summary>
+/// Byte range specification for partial <see cref="CfR2Bucket.GetAsync(string, CfR2GetOptions?)"/> reads.
+/// </summary>
+public sealed class CfR2Range
+{
+    public long? Offset { get; set; }
+    public long? Length { get; set; }
+    public long? Suffix { get; set; }
+}
+
+/// <summary>
+/// Preconditions for conditional <see cref="CfR2Bucket.GetAsync(string, CfR2GetOptions?)"/> reads.
+/// </summary>
+public sealed class CfR2Conditional
+{
+    public string? EtagMatches { get; set; }
+    public string? EtagDoesNotMatch { get; set; }
+    public DateTimeOffset? UploadedBefore { get; set; }
+    public DateTimeOffset? UploadedAfter { get; set; }
+}
+
+/// <summary>
+/// Options for range and conditional R2 object retrieval.
+/// </summary>
+public sealed class CfR2GetOptions
+{
+    public CfR2Range? Range { get; set; }
+    public CfR2Conditional? OnlyIf { get; set; }
+}
+
 public sealed class CfR2ObjectInfo
 {
     public string Key { get; init; } = string.Empty;
@@ -26,6 +56,7 @@ public sealed class CfR2ObjectInfo
     public string HttpETag { get; init; } = string.Empty;
     public DateTimeOffset? Uploaded { get; init; }
     public string? ContentType { get; init; }
+    public bool HasBody { get; init; }
     public IReadOnlyDictionary<string, string> CustomMetadata { get; init; } = new Dictionary<string, string>();
 
     internal static CfR2ObjectInfo FromJson(string json)
@@ -41,6 +72,7 @@ public sealed class CfR2ObjectInfo
         string key = string.Empty, version = string.Empty, etag = string.Empty, httpEtag = string.Empty;
         long size = 0;
         string? uploaded = null, contentType = null;
+        bool hasBody = false;
         Dictionary<string, string>? customMeta = null;
 
         while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
@@ -53,6 +85,7 @@ public sealed class CfR2ObjectInfo
             else if (reader.ValueTextEquals("httpEtag"u8)) { reader.Read(); httpEtag = SharpFlareJson.GetNullableString(ref reader) ?? string.Empty; }
             else if (reader.ValueTextEquals("uploaded"u8)) { reader.Read(); uploaded = SharpFlareJson.GetNullableString(ref reader); }
             else if (reader.ValueTextEquals("contentType"u8)) { reader.Read(); contentType = SharpFlareJson.GetNullableString(ref reader); }
+            else if (reader.ValueTextEquals("hasBody"u8)) { reader.Read(); hasBody = SharpFlareJson.GetBoolOrDefault(ref reader); }
             else if (reader.ValueTextEquals("customMetadata"u8)) { reader.Read(); customMeta = reader.TokenType == JsonTokenType.StartObject ? SharpFlareJson.ReadStringDictionary(ref reader) : null; }
             else { reader.Read(); reader.Skip(); }
         }
@@ -66,15 +99,21 @@ public sealed class CfR2ObjectInfo
             HttpETag = httpEtag,
             Uploaded = uploaded is not null && DateTimeOffset.TryParse(uploaded, out var dt) ? dt : null,
             ContentType = contentType,
+            HasBody = hasBody,
             CustomMetadata = customMeta ?? new Dictionary<string, string>(),
         };
     }
 }
 
-public sealed class CfR2Object
+public sealed class CfR2Object : IDisposable
 {
+    private CfBodyStream? _bodyStream;
+    private bool _bodyStreamLoaded;
+    private bool _disposed;
+
+#if NETWASM
     public JSObject Handle { get; }
-    public CfR2ObjectInfo Info { get; }
+    internal HostHandle NativeHandle => Handle;
 
     internal CfR2Object(JSObject handle)
     {
@@ -82,21 +121,69 @@ public sealed class CfR2Object
         var metaJson = CfInterop.R2ObjectMetadataJson(handle);
         Info = CfR2ObjectInfo.FromJson(metaJson);
     }
+#else
+    internal HostHandle NativeHandle { get; }
+
+    public JSObject Handle => throw new PlatformNotSupportedException("JSObject Handle is only available inside the Cloudflare Workers WebAssembly runtime.");
+
+    internal CfR2Object(DesktopJsHandle nativeHandle)
+    {
+        NativeHandle = nativeHandle ?? throw new ArgumentNullException(nameof(nativeHandle));
+        var metaJson = CfInterop.R2ObjectMetadataJson(nativeHandle);
+        Info = CfR2ObjectInfo.FromJson(metaJson);
+    }
+#endif
+
+    public CfR2ObjectInfo Info { get; }
 
     public string Key => Info.Key;
     public long Size => Info.Size;
     public string ETag => Info.ETag;
+    public string HttpETag => Info.HttpETag;
     public string? ContentType => Info.ContentType;
+    public bool HasBody => Info.HasBody;
     public IReadOnlyDictionary<string, string> CustomMetadata => Info.CustomMetadata;
 
-    public Task<string> TextAsync() => CfInterop.R2ObjectTextAsync(Handle);
+    /// <summary>
+    /// Lazy streaming handle to the R2 object body (<c>r2Object.body</c>), or <c>null</c> if
+    /// <see cref="HasBody"/> is <c>false</c> (for example, on a failed conditional <c>OnlyIf</c> check).
+    /// </summary>
+    public CfBodyStream? BodyStream
+    {
+        get
+        {
+            if (!_bodyStreamLoaded)
+            {
+                _bodyStreamLoaded = true;
+                var streamHandle = CfInterop.R2ObjectGetBody(NativeHandle);
+                if (streamHandle is not null)
+                {
+                    _bodyStream = new CfBodyStream(streamHandle);
+                }
+            }
+            return _bodyStream;
+        }
+    }
 
-    public Task<byte[]> BytesAsync() => CfInterop.R2ObjectBytesAsync(Handle);
+    public Task<string> TextAsync() => CfInterop.R2ObjectTextAsync(NativeHandle);
+
+    public Task<byte[]> BytesAsync() => CfInterop.R2ObjectBytesAsync(NativeHandle);
 
     public async Task<T?> JsonAsync<T>(JsonTypeInfo<T> jsonTypeInfo)
     {
-        var text = await TextAsync();
-        return JsonSerializer.Deserialize(text, jsonTypeInfo);
+        var bytes = await BytesAsync().ConfigureAwait(false);
+        return bytes.Length == 0 ? default : JsonSerializer.Deserialize(bytes, jsonTypeInfo);
+    }
+
+    public Task<T?> JsonAsync<T>()
+        => JsonAsync(CfJson.GetRequiredTypeInfo<T>());
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _bodyStream?.Dispose();
+        NativeHandle.Dispose();
     }
 }
 
@@ -111,48 +198,73 @@ public sealed class CfR2ListResult
 /// <summary>
 /// Wraps a Cloudflare R2 Object Storage bucket binding (<c>R2Bucket</c>).
 /// </summary>
-public sealed class CfR2Bucket
+public sealed class CfR2Bucket : IDisposable
 {
+    private bool _disposed;
+
+#if NETWASM
     public JSObject Handle { get; }
+    internal HostHandle NativeHandle => Handle;
 
     internal CfR2Bucket(JSObject handle)
     {
         Handle = handle ?? throw new ArgumentNullException(nameof(handle));
     }
+#else
+    internal HostHandle NativeHandle { get; }
 
-    public async Task<CfR2Object?> GetAsync(string key)
+    public JSObject Handle => throw new PlatformNotSupportedException("JSObject Handle is only available inside the Cloudflare Workers WebAssembly runtime.");
+
+    internal CfR2Bucket(DesktopJsHandle nativeHandle)
     {
-        var obj = await CfInterop.R2GetAsync(Handle, key);
+        NativeHandle = nativeHandle ?? throw new ArgumentNullException(nameof(nativeHandle));
+    }
+#endif
+
+    public async Task<CfR2Object?> GetAsync(string key, CfR2GetOptions? options = null)
+    {
+        var obj = await CfInterop.R2GetAsync(NativeHandle, key, SerializeGetOptions(options)).ConfigureAwait(false);
         return obj is null ? null : new CfR2Object(obj);
     }
 
     public async Task<CfR2ObjectInfo?> HeadAsync(string key)
     {
-        var obj = await CfInterop.R2HeadAsync(Handle, key);
+        using var obj = await CfInterop.R2HeadAsync(NativeHandle, key).ConfigureAwait(false);
         if (obj is null) return null;
         return CfR2ObjectInfo.FromJson(CfInterop.R2ObjectMetadataJson(obj));
     }
 
     public async Task<CfR2ObjectInfo?> PutAsync(string key, string value, CfR2PutOptions? options = null)
     {
-        var obj = await CfInterop.R2PutTextAsync(Handle, key, value, SerializeOptions(options));
+        using var obj = await CfInterop.R2PutTextAsync(NativeHandle, key, value, SerializePutOptions(options)).ConfigureAwait(false);
         if (obj is null) return null;
         return CfR2ObjectInfo.FromJson(CfInterop.R2ObjectMetadataJson(obj));
     }
 
     public async Task<CfR2ObjectInfo?> PutAsync(string key, byte[] value, CfR2PutOptions? options = null)
     {
-        var obj = await CfInterop.R2PutBytesAsync(Handle, key, value, SerializeOptions(options));
+        using var obj = await CfInterop.R2PutBytesAsync(NativeHandle, key, value, SerializePutOptions(options)).ConfigureAwait(false);
+        if (obj is null) return null;
+        return CfR2ObjectInfo.FromJson(CfInterop.R2ObjectMetadataJson(obj));
+    }
+
+    /// <summary>
+    /// Uploads a <see cref="CfBodyStream"/> directly to R2 without buffering the payload into Wasm memory.
+    /// </summary>
+    public async Task<CfR2ObjectInfo?> PutAsync(string key, CfBodyStream stream, CfR2PutOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        using var obj = await CfInterop.R2PutStreamAsync(NativeHandle, key, stream.NativeHandle, SerializePutOptions(options)).ConfigureAwait(false);
         if (obj is null) return null;
         return CfR2ObjectInfo.FromJson(CfInterop.R2ObjectMetadataJson(obj));
     }
 
     public Task DeleteAsync(params string[] keys)
-        => CfInterop.R2DeleteAsync(Handle, keys);
+        => CfInterop.R2DeleteAsync(NativeHandle, keys);
 
     public async Task<CfR2ListResult> ListAsync(string? prefix = null, int? limit = null, string? cursor = null, string? delimiter = null)
     {
-        var json = await CfInterop.R2ListJsonAsync(Handle, prefix, limit, cursor, delimiter);
+        var json = await CfInterop.R2ListJsonAsync(NativeHandle, prefix, limit, cursor, delimiter).ConfigureAwait(false);
         var bytes = Encoding.UTF8.GetBytes(json);
         var reader = new Utf8JsonReader(bytes);
         if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject) return new CfR2ListResult();
@@ -202,7 +314,7 @@ public sealed class CfR2Bucket
         };
     }
 
-    private static string? SerializeOptions(CfR2PutOptions? options)
+    private static string? SerializePutOptions(CfR2PutOptions? options)
     {
         if (options is null) return null;
         return SharpFlareJson.WriteObject(w =>
@@ -222,5 +334,41 @@ public sealed class CfR2Bucket
                 w.WriteEndObject();
             }
         });
+    }
+
+    private static string? SerializeGetOptions(CfR2GetOptions? options)
+    {
+        if (options is null || (options.Range is null && options.OnlyIf is null))
+        {
+            return null;
+        }
+
+        return SharpFlareJson.WriteObject(w =>
+        {
+            if (options.Range is { } r)
+            {
+                w.WriteStartObject("range"u8);
+                if (r.Offset.HasValue) w.WriteNumber("offset"u8, r.Offset.Value);
+                if (r.Length.HasValue) w.WriteNumber("length"u8, r.Length.Value);
+                if (r.Suffix.HasValue) w.WriteNumber("suffix"u8, r.Suffix.Value);
+                w.WriteEndObject();
+            }
+            if (options.OnlyIf is { } c)
+            {
+                w.WriteStartObject("onlyIf"u8);
+                if (c.EtagMatches is not null) w.WriteString("etagMatches"u8, c.EtagMatches);
+                if (c.EtagDoesNotMatch is not null) w.WriteString("etagDoesNotMatch"u8, c.EtagDoesNotMatch);
+                if (c.UploadedBefore.HasValue) w.WriteString("uploadedBefore"u8, c.UploadedBefore.Value.ToUniversalTime().ToString("O"));
+                if (c.UploadedAfter.HasValue) w.WriteString("uploadedAfter"u8, c.UploadedAfter.Value.ToUniversalTime().ToString("O"));
+                w.WriteEndObject();
+            }
+        });
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        NativeHandle.Dispose();
     }
 }

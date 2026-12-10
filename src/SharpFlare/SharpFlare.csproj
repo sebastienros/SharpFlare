@@ -1,13 +1,23 @@
 <Project Sdk="NetWasm.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0-netwasm</TargetFramework>
+    <TargetFrameworks>net10.0;net10.0-netwasm</TargetFrameworks>
     <OutputType>Library</OutputType>
     <PackageId>SharpFlare</PackageId>
-    <Description>Idiomatic .NET / C# runtime library for Cloudflare Workers, providing full access to Cloudflare bindings (Secrets, Vars, KV, R2, D1, Queues, Durable Objects, Service Bindings, Workers AI, Vectorize, Hyperdrive, Cache, WebSockets, Cron Triggers, and Tail Workers).</Description>
+    <Description>Idiomatic .NET / C# runtime library for Cloudflare Workers, providing full access to Cloudflare bindings (Secrets, Vars, KV, R2, D1, Queues, Durable Objects, Service Bindings, Workers AI, Vectorize, Hyperdrive, Cache, WebSockets, Streaming, Sockets, Cron Triggers, and Tail Workers) plus desktop unit-testing doubles.</Description>
     <PackageTags>cloudflare;workers;wasm;webassembly;dotnet;csharp;serverless;edge</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <NoWarn>$(NoWarn);CS1591;CA1416</NoWarn>
   </PropertyGroup>
+
+  <ItemGroup Condition="'$(NetWasmGuestFramework)' == 'true'">
+    <Compile Remove="Testing\**\*.cs" />
+    <Compile Remove="Interop\DesktopJsHandle.cs" />
+    <Compile Remove="Interop\CfInterop.Desktop.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="SharpFlare.Tests" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\SharpFlare.SourceGenerator\SharpFlare.SourceGenerator.csproj"

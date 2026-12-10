@@ -7,15 +7,17 @@ SharpFlare integrates directly with Cloudflare's **Wrangler** CLI so your inner 
 
 ## Project configuration (`wrangler.jsonc`)
 
-Every SharpFlare project connects to Wrangler via a custom `build.command`:
+Every SharpFlare project connects to Wrangler via a custom `build.command` and `build.watch_dir`:
 
 ```jsonc title="wrangler.jsonc"
 {
   "name": "my-sharpflare-worker",
   "main": "build/worker/shim.mjs",
   "compatibility_date": "2026-01-01",
+  "minify": true,
   "build": {
-    "command": "dotnet build MyWorker.csproj -c Release"
+    "command": "dotnet build MyWorker.csproj",
+    "watch_dir": ["src", "MyWorker.csproj"]
   }
 }
 ```
@@ -34,11 +36,38 @@ npx wrangler dev
 dotnet build -t:WranglerDev
 ```
 
-Wrangler runs `dotnet build -c Release`, bundles `build/worker/shim.mjs` + `.wasm`, and boots Cloudflare's local `workerd` runtime on `http://localhost:8787`.
+Wrangler runs `dotnet build`, bundles `build/worker/shim.mjs` + `.wasm`, and boots Cloudflare's local `workerd` runtime on `http://localhost:8787`.
 
 :::tip[Fast Debug builds vs optimized Release builds]
-Use `-c Release` whenever deploying or benchmarking so `wasm-opt -Oz` shrinks the `.wasm` binary. For rapid inner-loop edits, `dotnet build` (`Debug`) skips `wasm-opt` for faster rebuilds.
+`SharpFlare.Sdk` inspects `WRANGLER_COMMAND` automatically: `wrangler dev` runs a fast `Debug` build (skipping `wasm-opt -Oz`), while `wrangler deploy` automatically compiles in `Release` mode with `wasm-opt -Oz`. Running `dotnet clean` removes both `bin/`/`obj/` and `build/worker/`.
 :::
+
+## Compile-time strongly-typed bindings (`env.Typed()`)
+
+When a `wrangler.jsonc` or `wrangler.json` file sits in your project root, `SharpFlare.SourceGenerator` parses your bindings (including vars, KV, R2, D1, Durable Objects, Queues, Service Bindings, Assets, AI, Vectorize, and Hyperdrive) and emits `WranglerBindings` constants and `CfTypedEnv`:
+
+```csharp
+var typed = env.Typed();
+var apiUrl = typed.PUBLIC_API_URL;
+var value = await typed.CACHE.GetTextAsync("key");
+```
+
+## Structured JSON logging (`CfLogger`)
+
+Use `CfLogger` (or `ctx.CreateLogger("MyRoute")` inside `CfRouter`) to emit single-line JSON logs compatible with Cloudflare Workers Logs and Tail Workers:
+
+```csharp
+var log = new CfLogger("Orders");
+log.Info("Order created", ("orderId", 42), ("currency", "USD"));
+```
+
+## Analyzer diagnostics (`SF0001`–`SF0007`)
+
+`SharpFlare.SourceGenerator` catches common configuration mistakes at compile time:
+
+- `SF0001`–`SF0005`: Invalid `[Worker]` / `[DurableObject]` base class, multiple `[Worker]` classes, uninstantiable constructor, or invalid/duplicate Durable Object export name.
+- `SF0006` (warning): Method named `FetchAsync`, `ScheduledAsync`, `QueueAsync`, `TailAsync`, `AlarmAsync`, or `WebSocket*` declared without `override` / matching signature.
+- `SF0007` (warning): `[DurableObject]` class not listed under `durable_objects.bindings` in `wrangler.jsonc`.
 
 ## Local secrets (`.dev.vars`)
 

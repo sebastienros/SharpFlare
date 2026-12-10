@@ -7,7 +7,7 @@ HTTP Workers handle incoming web traffic via `FetchAsync`. SharpFlare includes `
 
 ## Complete example
 
-```csharp title="Worker.cs"
+```csharp title="src/Worker.cs"
 using System.Text;
 using System.Text.Json.Serialization;
 using SharpFlare;
@@ -19,10 +19,11 @@ public sealed record EchoOutput(string Received, string Reversed);
 [JsonSerializable(typeof(EchoOutput))]
 internal partial class AppJsonContext : JsonSerializerContext;
 
-[Worker]
+[Worker(JsonContext = typeof(AppJsonContext))]
 public sealed class Worker : WorkerEntrypoint
 {
     private static readonly CfRouter Router = new CfRouter()
+        .UseCors()
         .Use(async (ctx, next) =>
         {
             var response = await next(ctx);
@@ -36,16 +37,14 @@ public sealed class Worker : WorkerEntrypoint
         })
         .Post("/echo", async ctx =>
         {
-            var input = await ctx.Request.JsonAsync(AppJsonContext.Default.EchoInput);
+            var input = await ctx.Request.JsonAsync<EchoInput>();
             if (input is null) return CfResponse.BadRequest("Invalid JSON");
 
             var chars = input.Message.ToCharArray();
             Array.Reverse(chars);
             ctx.ExecutionContext.WaitUntil(LogAsync(input.Message));
 
-            return CfResponse.Json(
-                new EchoOutput(input.Message, new string(chars)),
-                AppJsonContext.Default.EchoOutput);
+            return CfResponse.Json(new EchoOutput(input.Message, new string(chars)));
         })
         .Get("/bytes", _ => CfResponse.Bytes(Encoding.UTF8.GetBytes("binary data")))
         .Get("/files/*filepath", ctx => CfResponse.OkText($"Path: {ctx.GetParam("filepath")}"));
@@ -60,6 +59,23 @@ public sealed class Worker : WorkerEntrypoint
     }
 }
 ```
+
+## Query parameters, cookies, and multipart forms
+
+- **Query strings**: `request.GetQuery("key")` and `request.Query["key"]` both use first-value semantics. Use `request.GetQueryValues("tag")` or `request.QueryAll` when keys repeat.
+- **Cookies**: Read with `request.GetCookie("session")` / `request.Cookies`; write or clear with `response.WithCookie(...)`, `response.DeleteCookie(...)`, and inspect via `response.Headers.GetSetCookie()`.
+- **Forms & uploads**: Call `using var form = await request.FormDataAsync();` to read `form.GetField(...)` / `form.GetFields(...)` and stream or read uploaded `CfFormFile` entries via `BodyStream`, `BytesAsync()`, or `TextAsync()`.
+
+## Streaming & Server-Sent Events (SSE)
+
+- **Zero-copy bodies**: Pass `CfBodyStream` (`request.BodyStream`, `response.BodyStream`, or `r2Obj.BodyStream`) straight into `CfResponse.Stream(...)` without buffering large payloads in Wasm memory.
+- **SSE**: Return `CfResponse.ServerSentEvents(async writer => { await writer.SendAsync("tick-1", "update"); }, ctx.ExecutionContext)` or pass an `IAsyncEnumerable<CfSseEvent>`.
+
+## CORS, Auth, `HEAD`, and `405 Method Not Allowed`
+
+- **CORS**: Call `.UseCors()` or `.UseCors(new CfCorsOptions { AllowedOrigins = ["https://app.example.com"], AllowCredentials = true })` to handle preflight `OPTIONS` requests and response headers automatically.
+- **Authentication**: Guard routes using constant-time comparison middleware: `CfAuthMiddleware.BearerToken(c => c.Env.TryGetSecret("JWT_SECRET"))` or `CfAuthMiddleware.ApiKey("X-Api-Key", c => c.Env.TryGetSecret("API_KEY"))`.
+- **RFC 9110 `HEAD` & `405`**: `CfRouter` falls back automatically from `HEAD` to matching `GET` routes (returning status & headers with an empty body), and emits an `Allow` header on `405 Method Not Allowed` responses.
 
 ## Accessing Cloudflare edge metadata (`request.cf`)
 

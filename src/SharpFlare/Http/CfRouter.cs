@@ -29,6 +29,13 @@ public sealed class CfRouteContext
             : throw new SharpFlareException($"Route parameter '{name}' was not found.");
 
     public string? GetQuery(string name) => Request.GetQuery(name);
+
+    public IReadOnlyList<string> GetQueryValues(string name) => Request.GetQueryValues(name);
+
+    public string? GetCookie(string name) => Request.GetCookie(name);
+
+    public CfLogger CreateLogger(string category = "Worker", CfLogLevel minimumLevel = CfLogLevel.Information)
+        => new(category, minimumLevel);
 }
 
 public delegate Task<CfResponse> CfRouteHandler(CfRouteContext context);
@@ -37,7 +44,8 @@ public delegate Task<CfResponse> CfMiddleware(CfRouteContext context, CfRouteHan
 /// <summary>
 /// Lightweight, AOT-friendly HTTP router for Cloudflare Workers.
 /// Supports static paths, <c>:param</c> / <c>{param}</c> route parameters, <c>*wildcard</c> catch-alls,
-/// middleware pipelines, and custom not-found / error handlers.
+/// automatic <c>HEAD</c>-to-<c>GET</c> fallback, RFC 9110 <c>Allow</c> headers on <c>405</c>,
+/// CORS/auth middleware pipelines, and custom not-found / error handlers.
 /// </summary>
 public sealed class CfRouter
 {
@@ -53,6 +61,9 @@ public sealed class CfRouter
         _middlewares.Add(middleware);
         return this;
     }
+
+    public CfRouter UseCors(CfCorsOptions? options = null)
+        => Use(CfCorsMiddleware.Create(options));
 
     public CfRouter On(string? method, string pattern, CfRouteHandler handler)
     {
@@ -79,8 +90,13 @@ public sealed class CfRouter
     public CfRouter Delete(string pattern, Func<CfRouteContext, CfResponse> handler) => On("DELETE", pattern, handler);
 
     public CfRouter Head(string pattern, CfRouteHandler handler) => On("HEAD", pattern, handler);
+    public CfRouter Head(string pattern, Func<CfRouteContext, CfResponse> handler) => On("HEAD", pattern, handler);
+
     public CfRouter Options(string pattern, CfRouteHandler handler) => On("OPTIONS", pattern, handler);
+    public CfRouter Options(string pattern, Func<CfRouteContext, CfResponse> handler) => On("OPTIONS", pattern, handler);
+
     public CfRouter Any(string pattern, CfRouteHandler handler) => On(null, pattern, handler);
+    public CfRouter Any(string pattern, Func<CfRouteContext, CfResponse> handler) => On(null, pattern, handler);
 
     public CfRouter NotFound(CfRouteHandler handler)
     {
@@ -101,20 +117,45 @@ public sealed class CfRouter
 
         CfRouteHandler? matchedHandler = null;
         Dictionary<string, string>? matchedParams = null;
-        var pathMatchedOtherMethod = false;
+
+        CfRouteHandler? headFallbackHandler = null;
+        Dictionary<string, string>? headFallbackParams = null;
+        SortedSet<string>? allowedMethods = null;
 
         foreach (var route in _routes)
         {
-            if (CfRouteMatcher.TryMatch(route.Segments, pathSegments, CfInterop.DecodeUriComponent, out var parameters))
+            if (!CfRouteMatcher.TryMatch(route.Segments, pathSegments, CfInterop.DecodeUriComponent, out var parameters))
             {
-                if (route.Method is null || string.Equals(route.Method, method, StringComparison.Ordinal))
-                {
-                    matchedHandler = route.Handler;
-                    matchedParams = parameters;
-                    break;
-                }
-                pathMatchedOtherMethod = true;
+                continue;
             }
+
+            if (route.Method is null || string.Equals(route.Method, method, StringComparison.Ordinal))
+            {
+                matchedHandler = route.Handler;
+                matchedParams = parameters;
+                break;
+            }
+
+            if (headFallbackHandler is null && method == "HEAD" && string.Equals(route.Method, "GET", StringComparison.Ordinal))
+            {
+                headFallbackHandler = route.Handler;
+                headFallbackParams = parameters;
+            }
+
+            allowedMethods ??= new SortedSet<string>(StringComparer.Ordinal);
+            allowedMethods.Add(route.Method);
+            if (string.Equals(route.Method, "GET", StringComparison.Ordinal))
+            {
+                allowedMethods.Add("HEAD");
+            }
+        }
+
+        var isHeadFallback = false;
+        if (matchedHandler is null && headFallbackHandler is not null)
+        {
+            matchedHandler = headFallbackHandler;
+            matchedParams = headFallbackParams;
+            isHeadFallback = true;
         }
 
         var routeCtx = new CfRouteContext(
@@ -123,9 +164,34 @@ public sealed class CfRouter
             ctx,
             matchedParams ?? (IReadOnlyDictionary<string, string>)EmptyParams);
 
-        CfRouteHandler terminal = matchedHandler ?? (pathMatchedOtherMethod
-            ? c => Task.FromResult(CfResponse.MethodNotAllowed($"Method {c.Request.Method} not allowed for {c.Request.Path}"))
-            : _notFoundHandler);
+        CfRouteHandler terminal;
+        if (matchedHandler is not null)
+        {
+            if (isHeadFallback)
+            {
+                var getHandler = matchedHandler;
+                terminal = async c =>
+                {
+                    using var getResponse = await getHandler(c).ConfigureAwait(false);
+                    return CfResponse.Empty(getResponse.Status, getResponse.Headers);
+                };
+            }
+            else
+            {
+                terminal = matchedHandler;
+            }
+        }
+        else if (allowedMethods is { Count: > 0 })
+        {
+            var allowHeader = string.Join(", ", allowedMethods);
+            terminal = c => Task.FromResult(
+                CfResponse.MethodNotAllowed($"Method {c.Request.Method} not allowed for {c.Request.Path}")
+                    .WithHeader("Allow", allowHeader));
+        }
+        else
+        {
+            terminal = _notFoundHandler;
+        }
 
         var pipeline = terminal;
         for (var i = _middlewares.Count - 1; i >= 0; i--)

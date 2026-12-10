@@ -22,35 +22,42 @@ var reply = await ai.RunAsync(
     AppJsonContext.Default.AiPrompt,
     AppJsonContext.Default.AiResponse);
 
-// Binary output (e.g. image generation or TTS models)
-byte[] imageBytes = await ai.RunBytesAsync(
-    "@cf/stabilityai/stable-diffusion-xl-base-1.0",
-    """{"prompt":"a lighthouse on a glowing edge"}""");
+// Streaming LLM token output directly to the HTTP response
+using CfBodyStream aiStream = await ai.RunStreamAsync(
+    "@cf/meta/llama-3.1-8b-instruct",
+    """{"prompt":"Stream a haiku about Workers","stream":true}""");
+return CfResponse.Stream(aiStream, contentType: "text/event-stream");
 ```
 
 ## Vectorize (`CfVectorizeIndex`)
 
-Query, upsert, and manage vector embeddings:
+Query, upsert, fetch, and delete vector embeddings using strongly typed DTOs (`CfVectorizeRecord`, `CfVectorizeQueryResult`, `CfVectorizeMutationResult`) or raw JSON:
 
 ```csharp
 var index = env.GetVectorize("DOCS_INDEX");
 
-string matchesJson = await index.QueryJsonAsync(
-    new[] { 0.12, 0.44, 0.91, -0.08 },
-    new CfVectorizeQueryOptions { TopK = 5, ReturnMetadata = "all" });
+CfVectorizeMutationResult mutation = await index.UpsertAsync([
+    new CfVectorizeRecord
+    {
+        Id = "doc-1",
+        Values = [0.12, 0.44, 0.91, -0.08],
+        Metadata = new Dictionary<string, string> { ["category"] = "wasm" },
+    },
+]);
 
-await index.UpsertJsonAsync("""[{"id":"doc-1","values":[0.12,0.44,0.91,-0.08]}]""");
+CfVectorizeQueryResult result = await index.QueryAsync(
+    [0.12, 0.44, 0.91, -0.08],
+    new CfVectorizeQueryOptions { TopK = 5, ReturnMetadata = "all" });
 ```
 
-## Hyperdrive (`CfHyperdrive`)
+## Hyperdrive (`CfHyperdrive`) & TCP/TLS Sockets (`CfSocket`)
 
-Access pooled PostgreSQL / MySQL connection properties accelerated by Cloudflare Hyperdrive:
+Open direct TCP/TLS connections using `CfSocket.ConnectAsync` (backed by `cloudflare:sockets`) or tunnel straight into Cloudflare Hyperdrive's local proxy via `ConnectSocketAsync`:
 
 ```csharp
 var hd = env.GetHyperdrive("HYPERDRIVE");
-string connString = hd.ConnectionString;
-string host = hd.Host;
-int port = hd.Port;
+await using var socket = await hd.ConnectSocketAsync();
+// Read/write wire-level PostgreSQL/MySQL frames using socket.Readable & socket.WriteAsync(...)
 ```
 
 :::note[Remote testing]

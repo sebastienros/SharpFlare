@@ -4,7 +4,10 @@
 
   <PropertyGroup>
     <SharpFlareSdkVersion Condition="'$(SharpFlareSdkVersion)' == ''">0.1.0-preview.1</SharpFlareSdkVersion>
+    <SharpFlareNetWasmSdkVersion Condition="'$(SharpFlareNetWasmSdkVersion)' == ''">0.16.0</SharpFlareNetWasmSdkVersion>
     <SharpFlareSdkRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..'))</SharpFlareSdkRoot>
+    <!-- Default to Release (with wasm-opt -Oz) when invoked by `wrangler deploy`, while keeping fast Debug builds for `wrangler dev`. -->
+    <Configuration Condition="'$(Configuration)' == '' AND $([System.String]::Copy('$(WRANGLER_COMMAND)').Contains('deploy'))">Release</Configuration>
     <TargetFramework Condition="'$(TargetFramework)' == '' AND '$(TargetFrameworks)' == ''">net10.0-netwasm</TargetFramework>
     <OutputType Condition="'$(OutputType)' == ''">JsModule</OutputType>
     <NetWasmJavaScriptHosts Condition="'$(NetWasmJavaScriptHosts)' == ''">page</NetWasmJavaScriptHosts>
@@ -17,5 +20,5 @@
     <SharpFlareWranglerCommand Condition="'$(SharpFlareWranglerCommand)' == ''">npx --yes wrangler</SharpFlareWranglerCommand>
   </PropertyGroup>
 
-  <Import Project="Sdk.props" Sdk="NetWasm.Sdk" />
+  <Import Project="Sdk.props" Sdk="NetWasm.Sdk" Version="$(SharpFlareNetWasmSdkVersion)" />
 </Project>

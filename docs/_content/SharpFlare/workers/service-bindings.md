@@ -7,7 +7,7 @@ Service Bindings connect two Workers directly inside Cloudflare's edge with zero
 
 ## Calling another Worker
 
-```csharp title="FrontendWorker/Worker.cs"
+```csharp title="FrontendWorker/src/Worker.cs"
 using SharpFlare;
 
 [Worker]

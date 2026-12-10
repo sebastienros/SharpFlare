@@ -76,21 +76,28 @@ public sealed class GenerateSharpFlareWorkerTask : Microsoft.Build.Utilities.Tas
             CopyIfChanged(layoutSrc, Path.Combine(WorkerOutputDir, "runtime-layout.json"));
             CopyIfChanged(SharpFlareHostScriptPath, Path.Combine(WorkerOutputDir, "sharpflare-host.mjs"));
 
+            var copiedHostingFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var file in Directory.GetFiles(NetWasmHostingRoot, "*.mjs"))
             {
                 var fileName = Path.GetFileName(file);
-                // Exclude Node-only launcher/TLS modules that import node:* built-ins not needed in workerd
-                if (fileName.StartsWith("launcher-", StringComparison.OrdinalIgnoreCase)
-                    || fileName.StartsWith("local-", StringComparison.OrdinalIgnoreCase)
-                    || fileName.Equals("local.mjs", StringComparison.OrdinalIgnoreCase)
-                    || fileName.Equals("node-web-platform.mjs", StringComparison.OrdinalIgnoreCase)
-                    || fileName.Equals("wasi-tls-node.mjs", StringComparison.OrdinalIgnoreCase)
-                    || fileName.Equals("wasi-filesystem.mjs", StringComparison.OrdinalIgnoreCase))
+                if (ShouldExcludeHostingModule(file, fileName))
                 {
                     continue;
                 }
+                copiedHostingFiles.Add(fileName);
                 CopyIfChanged(file, Path.Combine(netwasmDestDir, fileName));
             }
+
+            foreach (var existing in Directory.GetFiles(netwasmDestDir, "*.mjs"))
+            {
+                if (!copiedHostingFiles.Contains(Path.GetFileName(existing)))
+                {
+                    File.Delete(existing);
+                }
+            }
+
+            var wasmBytes = File.ReadAllBytes(wasmSrc);
+            var usesWasiFilesystem = WasmImportsFilesystem(wasmBytes);
 
             var interopJsonText = File.ReadAllText(interopSrc);
             var exportNames = ExtractExportNames(interopJsonText);
@@ -110,10 +117,18 @@ public sealed class GenerateSharpFlareWorkerTask : Microsoft.Build.Utilities.Tas
                 }
             }
 
-            var shim = BuildShim(AssemblyName, hasFetch, hasScheduled, hasQueue, hasTail, durableObjects, exportNames);
+            var shim = BuildShim(
+                AssemblyName,
+                hasFetch,
+                hasScheduled,
+                hasQueue,
+                hasTail,
+                durableObjects,
+                exportNames,
+                usesWasiFilesystem);
             WriteIfChanged(Path.Combine(WorkerOutputDir, "shim.mjs"), shim);
 
-            var wasmSize = new FileInfo(wasmSrc).Length;
+            var wasmSize = wasmBytes.LongLength;
             var manifest = BuildManifest(AssemblyName, wasmSize, hasFetch, hasScheduled, hasQueue, hasTail, durableObjects);
             WriteIfChanged(Path.Combine(WorkerOutputDir, "sharpflare-manifest.json"), manifest);
 
@@ -127,6 +142,238 @@ public sealed class GenerateSharpFlareWorkerTask : Microsoft.Build.Utilities.Tas
             Log.LogErrorFromException(ex, showStackTrace: true);
             return false;
         }
+    }
+
+    internal static bool ShouldExcludeHostingModule(string filePath, string fileName)
+    {
+        if (fileName.StartsWith("launcher-", StringComparison.OrdinalIgnoreCase)
+            || fileName.StartsWith("local-", StringComparison.OrdinalIgnoreCase)
+            || fileName.Equals("local.mjs", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        // Exclude modules that reference Node-only built-ins (node:fs, node:net, node:path, etc.)
+        var content = File.ReadAllText(filePath);
+        return content.IndexOf("\"node:", StringComparison.Ordinal) >= 0
+            || content.IndexOf("'node:", StringComparison.Ordinal) >= 0;
+    }
+
+    internal static bool WasmImportsFilesystem(byte[] wasmBytes)
+    {
+        try
+        {
+            if (wasmBytes is null || wasmBytes.Length < 8)
+            {
+                return false;
+            }
+
+            // Verify Wasm magic (\0asm) and version 1
+            if (wasmBytes[0] != 0x00 || wasmBytes[1] != 0x61 || wasmBytes[2] != 0x73 || wasmBytes[3] != 0x6D
+                || wasmBytes[4] != 0x01 || wasmBytes[5] != 0x00 || wasmBytes[6] != 0x00 || wasmBytes[7] != 0x00)
+            {
+                return false;
+            }
+
+            var pos = 8;
+            while (pos < wasmBytes.Length)
+            {
+                var sectionId = wasmBytes[pos++];
+                if (!TryReadLebU32(wasmBytes, ref pos, out var sectionSize))
+                {
+                    return false;
+                }
+
+                if (sectionSize > (uint)(wasmBytes.Length - pos))
+                {
+                    return false;
+                }
+
+                var sectionEnd = pos + (int)sectionSize;
+                if (sectionId == 2) // Import section
+                {
+                    return ParseImportSectionHasFilesystem(wasmBytes, pos, sectionEnd);
+                }
+
+                pos = sectionEnd;
+            }
+
+            return false;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool ParseImportSectionHasFilesystem(byte[] bytes, int pos, int sectionEnd)
+    {
+        if (!TryReadLebU32(bytes, ref pos, out var count))
+        {
+            return false;
+        }
+
+        for (uint i = 0; i < count && pos < sectionEnd; i++)
+        {
+            if (!TryReadUtf8String(bytes, ref pos, sectionEnd, out var moduleName))
+            {
+                return false;
+            }
+
+            if (moduleName.StartsWith("wasi:filesystem/", StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            // Skip field name
+            if (!TryReadUtf8String(bytes, ref pos, sectionEnd, out _))
+            {
+                return false;
+            }
+
+            if (pos >= sectionEnd)
+            {
+                return false;
+            }
+
+            var kind = bytes[pos++];
+            switch (kind)
+            {
+                case 0x00: // func: typeidx
+                    if (!TryReadLebU32(bytes, ref pos, out _)) return false;
+                    break;
+                case 0x01: // table: reftype + limits
+                    if (!TrySkipRefType(bytes, ref pos, sectionEnd)) return false;
+                    if (!TrySkipLimits(bytes, ref pos, sectionEnd)) return false;
+                    break;
+                case 0x02: // mem: limits
+                    if (!TrySkipLimits(bytes, ref pos, sectionEnd)) return false;
+                    break;
+                case 0x03: // global: valtype + mutability
+                    if (!TrySkipValType(bytes, ref pos, sectionEnd)) return false;
+                    if (pos >= sectionEnd) return false;
+                    pos++;
+                    break;
+                case 0x04: // tag: attr byte + typeidx
+                    if (pos >= sectionEnd) return false;
+                    pos++;
+                    if (!TryReadLebU32(bytes, ref pos, out _)) return false;
+                    break;
+                default:
+                    return false;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool TrySkipRefType(byte[] bytes, ref int pos, int limit)
+    {
+        if (pos >= limit) return false;
+        var b = bytes[pos++];
+        if (b == 0x63 || b == 0x64) // (ref null ht) / (ref ht)
+        {
+            return TryReadLebS33(bytes, ref pos, limit);
+        }
+        return true;
+    }
+
+    private static bool TrySkipValType(byte[] bytes, ref int pos, int limit)
+    {
+        if (pos >= limit) return false;
+        var b = bytes[pos++];
+        if (b == 0x63 || b == 0x64)
+        {
+            return TryReadLebS33(bytes, ref pos, limit);
+        }
+        return true;
+    }
+
+    private static bool TrySkipLimits(byte[] bytes, ref int pos, int limit)
+    {
+        if (pos >= limit) return false;
+        var flags = bytes[pos++];
+        if (!TryReadLebU64(bytes, ref pos, limit)) return false;
+        if ((flags & 0x01) != 0)
+        {
+            if (!TryReadLebU64(bytes, ref pos, limit)) return false;
+        }
+        return true;
+    }
+
+    private static bool TryReadUtf8String(byte[] bytes, ref int pos, int limit, out string value)
+    {
+        value = string.Empty;
+        if (!TryReadLebU32(bytes, ref pos, out var len))
+        {
+            return false;
+        }
+        if (len > (uint)(limit - pos))
+        {
+            return false;
+        }
+        value = Encoding.UTF8.GetString(bytes, pos, (int)len);
+        pos += (int)len;
+        return true;
+    }
+
+    private static bool TryReadLebU32(byte[] bytes, ref int pos, out uint value)
+    {
+        value = 0;
+        var shift = 0;
+        while (pos < bytes.Length)
+        {
+            var b = bytes[pos++];
+            value |= (uint)(b & 0x7F) << shift;
+            if ((b & 0x80) == 0)
+            {
+                return true;
+            }
+            shift += 7;
+            if (shift >= 35)
+            {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    private static bool TryReadLebU64(byte[] bytes, ref int pos, int limit)
+    {
+        var shift = 0;
+        while (pos < limit)
+        {
+            var b = bytes[pos++];
+            if ((b & 0x80) == 0)
+            {
+                return true;
+            }
+            shift += 7;
+            if (shift >= 70)
+            {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    private static bool TryReadLebS33(byte[] bytes, ref int pos, int limit)
+    {
+        var shift = 0;
+        while (pos < limit)
+        {
+            var b = bytes[pos++];
+            if ((b & 0x80) == 0)
+            {
+                return true;
+            }
+            shift += 7;
+            if (shift >= 42)
+            {
+                return false;
+            }
+        }
+        return false;
     }
 
     private static string DescribeHandlers(bool hasFetch, bool hasScheduled, bool hasQueue, bool hasTail, List<string> durableObjects)
@@ -147,7 +394,8 @@ public sealed class GenerateSharpFlareWorkerTask : Microsoft.Build.Utilities.Tas
         bool hasQueue,
         bool hasTail,
         List<string> durableObjects,
-        HashSet<string> exportNames)
+        HashSet<string> exportNames,
+        bool usesWasiFilesystem)
     {
         var sb = new StringBuilder();
         sb.AppendLine("// <auto-generated by SharpFlare.Sdk />");
@@ -160,13 +408,17 @@ public sealed class GenerateSharpFlareWorkerTask : Microsoft.Build.Utilities.Tas
         sb.AppendLine("import { prepareRawNetWasmInterop } from \"./netwasm/raw-interop-preparation.mjs\";");
         sb.AppendLine("import { projectRawModuleInventory } from \"./netwasm/raw-artifact-loader.mjs\";");
         sb.AppendLine("import { createWasiPlatform } from \"./netwasm/wasi-platform.mjs\";");
+        if (usesWasiFilesystem)
+        {
+            sb.AppendLine("import { createWasiFilesystem } from \"./netwasm/wasi-filesystem.mjs\";");
+        }
         sb.AppendLine("import { createManagedExceptionOutput } from \"./netwasm/managed-exception-output.mjs\";");
         sb.AppendLine();
         sb.AppendLine("const utf8Decoder = new TextDecoder(\"utf-8\");");
         sb.AppendLine();
-        sb.AppendLine("function createConsoleSink(writeFn) {");
+        sb.AppendLine("function createConsoleChannel(writeFn) {");
         sb.AppendLine("  let buffer = \"\";");
-        sb.AppendLine("  return Object.freeze({");
+        sb.AppendLine("  const sink = Object.freeze({");
         sb.AppendLine("    write(bytes) {");
         sb.AppendLine("      buffer += utf8Decoder.decode(bytes, { stream: true });");
         sb.AppendLine("      const lines = buffer.split(/\\r?\\n/);");
@@ -174,26 +426,20 @@ public sealed class GenerateSharpFlareWorkerTask : Microsoft.Build.Utilities.Tas
         sb.AppendLine("      for (const line of lines) writeFn(line);");
         sb.AppendLine("    },");
         sb.AppendLine("  });");
+        sb.AppendLine("  return {");
+        sb.AppendLine("    sink,");
+        sb.AppendLine("    flush() {");
+        sb.AppendLine("      buffer += utf8Decoder.decode();");
+        sb.AppendLine("      if (buffer.length > 0) {");
+        sb.AppendLine("        const lines = buffer.split(/\\r?\\n/);");
+        sb.AppendLine("        buffer = \"\";");
+        sb.AppendLine("        for (const line of lines) {");
+        sb.AppendLine("          if (line.length > 0) writeFn(line);");
+        sb.AppendLine("        }");
+        sb.AppendLine("      }");
+        sb.AppendLine("    },");
+        sb.AppendLine("  };");
         sb.AppendLine("}");
-        sb.AppendLine();
-        sb.AppendLine("// Cloudflare Workers has no host filesystem; stub WASI filesystem with empty preopens.");
-        sb.AppendLine("const badDesc = Object.freeze({ tag: \"err\", val: Object.freeze({ tag: \"bad-descriptor\" }) });");
-        sb.AppendLine("class EmptyDescriptor {");
-        sb.AppendLine("  readViaStream() { return [[], Promise.resolve(badDesc)]; }");
-        sb.AppendLine("  writeViaStream() { return Promise.resolve(badDesc); }");
-        sb.AppendLine("  appendViaStream() { return Promise.resolve(badDesc); }");
-        sb.AppendLine("  readDirectory() { return [[], Promise.resolve(badDesc)]; }");
-        sb.AppendLine("  getType() { return badDesc; }");
-        sb.AppendLine("  getFlags() { return badDesc; }");
-        sb.AppendLine("  stat() { return badDesc; }");
-        sb.AppendLine("  statAt() { return badDesc; }");
-        sb.AppendLine("  openAt() { return badDesc; }");
-        sb.AppendLine("}");
-        sb.AppendLine("const emptyFilesystem = Object.freeze({");
-        sb.AppendLine("  types: Object.freeze({ Descriptor: EmptyDescriptor }),");
-        sb.AppendLine("  preopens: Object.freeze({ getDirectories: () => [] }),");
-        sb.AppendLine("  dispose() {},");
-        sb.AppendLine("});");
         sb.AppendLine();
         sb.AppendLine("// Precompute static module metadata and host plumbing once at isolate startup.");
         sb.AppendLine("const moduleInventory = projectRawModuleInventory(");
@@ -206,8 +452,14 @@ public sealed class GenerateSharpFlareWorkerTask : Microsoft.Build.Utilities.Tas
         sb.AppendLine("  imports: moduleInventory.imports,");
         sb.AppendLine("  exports: moduleInventory.exports,");
         sb.AppendLine("});");
-        sb.AppendLine("const stdoutSink = createConsoleSink((line) => console.log(line));");
-        sb.AppendLine("const stderrSink = createConsoleSink((line) => console.error(line));");
+        sb.AppendLine("const stdoutChannel = createConsoleChannel((line) => console.log(line));");
+        sb.AppendLine("const stderrChannel = createConsoleChannel((line) => console.error(line));");
+        sb.AppendLine("const stdoutSink = stdoutChannel.sink;");
+        sb.AppendLine("const stderrSink = stderrChannel.sink;");
+        sb.AppendLine("function flushConsole() {");
+        sb.AppendLine("  stdoutChannel.flush();");
+        sb.AppendLine("  stderrChannel.flush();");
+        sb.AppendLine("}");
         sb.AppendLine("const managedExceptionReporting = createManagedExceptionOutput(stderrSink);");
         sb.AppendLine("const createWasiImports = createWasiPlatform(Object.freeze({");
         sb.AppendLine("  initialDirectory: null,");
@@ -240,6 +492,7 @@ public sealed class GenerateSharpFlareWorkerTask : Microsoft.Build.Utilities.Tas
         sb.AppendLine("export function getSharpFlareSession() {");
         sb.AppendLine("  if (!sessionPromise) {");
         sb.AppendLine("    sessionPromise = openSession().catch((err) => {");
+        sb.AppendLine("      flushConsole();");
         sb.AppendLine("      sessionPromise = null;");
         sb.AppendLine("      throw err;");
         sb.AppendLine("    });");
@@ -248,10 +501,17 @@ public sealed class GenerateSharpFlareWorkerTask : Microsoft.Build.Utilities.Tas
         sb.AppendLine("}");
         sb.AppendLine();
         sb.AppendLine("async function openSession() {");
+        if (usesWasiFilesystem)
+        {
+            sb.AppendLine("  const fsScope = createWasiFilesystem(Object.freeze({");
+            sb.AppendLine("    hostFiles: null,");
+            sb.AppendLine("    preopens: Object.freeze([]),");
+            sb.AppendLine("  }));");
+        }
         sb.AppendLine("  const wasi = createWasiImports(Object.freeze({");
         sb.AppendLine("    arguments: wasiArgs,");
         sb.AppendLine("    environment: emptyEnv,");
-        sb.AppendLine("    filesystem: emptyFilesystem,");
+        sb.AppendLine(usesWasiFilesystem ? "    filesystem: fsScope," : "    filesystem: null,");
         sb.AppendLine("    grants: wasiGrants,");
         sb.AppendLine("    signal: null,");
         sb.AppendLine("    stderr: stderrSink,");
@@ -275,9 +535,11 @@ public sealed class GenerateSharpFlareWorkerTask : Microsoft.Build.Utilities.Tas
         sb.AppendLine("      stackTraceSymbols: undefined,");
         sb.AppendLine("    }),");
         sb.AppendLine("    providers: wasi.imports,");
-        sb.AppendLine("    releaseActions: [wasi.release, emptyFilesystem.dispose],");
+        sb.AppendLine(usesWasiFilesystem
+            ? "    releaseActions: [wasi.release, fsScope.dispose],"
+            : "    releaseActions: [wasi.release],");
         sb.AppendLine("  });");
-        sb.AppendLine("  session.failure.then(() => { sessionPromise = null; });");
+        sb.AppendLine("  session.failure.then(() => { flushConsole(); sessionPromise = null; });");
         sb.AppendLine("  return session;");
         sb.AppendLine("}");
         sb.AppendLine();
@@ -287,33 +549,60 @@ public sealed class GenerateSharpFlareWorkerTask : Microsoft.Build.Utilities.Tas
         if (hasFetch)
         {
             sb.AppendLine("worker.fetch = async function fetch(request, env, ctx) {");
-            sb.AppendLine("  const session = await getSharpFlareSession();");
-            sb.AppendLine("  return await session.exports.sharpflare_fetch(request, env, ctx);");
+            sb.AppendLine("  try {");
+            sb.AppendLine("    const session = await getSharpFlareSession();");
+            sb.AppendLine("    return await session.exports.sharpflare_fetch(request, env, ctx);");
+            sb.AppendLine("  } finally {");
+            sb.AppendLine("    flushConsole();");
+            sb.AppendLine("  }");
             sb.AppendLine("};");
         }
         if (hasScheduled)
         {
             sb.AppendLine("worker.scheduled = async function scheduled(controller, env, ctx) {");
-            sb.AppendLine("  const session = await getSharpFlareSession();");
-            sb.AppendLine("  await session.exports.sharpflare_scheduled(controller, env, ctx);");
+            sb.AppendLine("  try {");
+            sb.AppendLine("    const session = await getSharpFlareSession();");
+            sb.AppendLine("    await session.exports.sharpflare_scheduled(controller, env, ctx);");
+            sb.AppendLine("  } finally {");
+            sb.AppendLine("    flushConsole();");
+            sb.AppendLine("  }");
             sb.AppendLine("};");
         }
         if (hasQueue)
         {
             sb.AppendLine("worker.queue = async function queue(batch, env, ctx) {");
-            sb.AppendLine("  const session = await getSharpFlareSession();");
-            sb.AppendLine("  await session.exports.sharpflare_queue(batch, env, ctx);");
+            sb.AppendLine("  try {");
+            sb.AppendLine("    const session = await getSharpFlareSession();");
+            sb.AppendLine("    await session.exports.sharpflare_queue(batch, env, ctx);");
+            sb.AppendLine("  } finally {");
+            sb.AppendLine("    flushConsole();");
+            sb.AppendLine("  }");
             sb.AppendLine("};");
         }
         if (hasTail)
         {
             sb.AppendLine("worker.tail = async function tail(events, env, ctx) {");
-            sb.AppendLine("  const session = await getSharpFlareSession();");
-            sb.AppendLine("  await session.exports.sharpflare_tail(events, env, ctx);");
+            sb.AppendLine("  try {");
+            sb.AppendLine("    const session = await getSharpFlareSession();");
+            sb.AppendLine("    await session.exports.sharpflare_tail(events, env, ctx);");
+            sb.AppendLine("  } finally {");
+            sb.AppendLine("    flushConsole();");
+            sb.AppendLine("  }");
             sb.AppendLine("};");
         }
         sb.AppendLine("export default worker;");
         sb.AppendLine();
+
+        if (durableObjects.Count > 0)
+        {
+            sb.AppendLine("const doFinalizer = new FinalizationRegistry(({ releaseExport, id }) => {");
+            sb.AppendLine("  if (!sessionPromise) return;");
+            sb.AppendLine("  sessionPromise");
+            sb.AppendLine("    .then((s) => { s.exports[releaseExport]?.(id); })");
+            sb.AppendLine("    .catch(() => {});");
+            sb.AppendLine("});");
+            sb.AppendLine();
+        }
 
         // Exported Durable Object classes
         foreach (var doName in durableObjects)
@@ -333,7 +622,15 @@ public sealed class GenerateSharpFlareWorkerTask : Microsoft.Build.Utilities.Tas
             sb.AppendLine("  async _ensureInstance() {");
             sb.AppendLine("    const session = await getSharpFlareSession();");
             sb.AppendLine("    if (!this._idPromise) {");
-            sb.AppendLine($"      this._idPromise = Promise.resolve(session.exports[\"sharpflare_do_create_{doName}\"](this._state, this._env));");
+            sb.AppendLine("      const state = this._state;");
+            sb.AppendLine("      const env = this._env;");
+            sb.AppendLine("      this._state = null;");
+            sb.AppendLine("      this._env = null;");
+            sb.AppendLine($"      this._idPromise = Promise.resolve(session.exports[\"sharpflare_do_create_{doName}\"](state, env))");
+            sb.AppendLine("        .then((id) => {");
+            sb.AppendLine($"          doFinalizer.register(this, {{ releaseExport: \"sharpflare_do_release_{doName}\", id }});");
+            sb.AppendLine("          return id;");
+            sb.AppendLine("        });");
             sb.AppendLine("    }");
             sb.AppendLine("    const id = await this._idPromise;");
             sb.AppendLine("    return { session, id };");
@@ -342,38 +639,58 @@ public sealed class GenerateSharpFlareWorkerTask : Microsoft.Build.Utilities.Tas
             if (hasDoFetch)
             {
                 sb.AppendLine("  async fetch(request) {");
-                sb.AppendLine("    const { session, id } = await this._ensureInstance();");
-                sb.AppendLine($"    return await session.exports[\"sharpflare_do_fetch_{doName}\"](id, request);");
+                sb.AppendLine("    try {");
+                sb.AppendLine("      const { session, id } = await this._ensureInstance();");
+                sb.AppendLine($"      return await session.exports[\"sharpflare_do_fetch_{doName}\"](id, request);");
+                sb.AppendLine("    } finally {");
+                sb.AppendLine("      flushConsole();");
+                sb.AppendLine("    }");
                 sb.AppendLine("  }");
             }
             if (hasDoAlarm)
             {
                 sb.AppendLine("  async alarm() {");
-                sb.AppendLine("    const { session, id } = await this._ensureInstance();");
-                sb.AppendLine($"    await session.exports[\"sharpflare_do_alarm_{doName}\"](id);");
+                sb.AppendLine("    try {");
+                sb.AppendLine("      const { session, id } = await this._ensureInstance();");
+                sb.AppendLine($"      await session.exports[\"sharpflare_do_alarm_{doName}\"](id);");
+                sb.AppendLine("    } finally {");
+                sb.AppendLine("      flushConsole();");
+                sb.AppendLine("    }");
                 sb.AppendLine("  }");
             }
             if (hasDoWsMsg)
             {
                 sb.AppendLine("  async webSocketMessage(ws, message) {");
-                sb.AppendLine("    const { session, id } = await this._ensureInstance();");
-                sb.AppendLine("    const text = typeof message === \"string\" ? message : null;");
-                sb.AppendLine("    const bytes = message instanceof ArrayBuffer ? new Uint8Array(message) : null;");
-                sb.AppendLine($"    await session.exports[\"sharpflare_do_ws_message_{doName}\"](id, ws, text, bytes);");
+                sb.AppendLine("    try {");
+                sb.AppendLine("      const { session, id } = await this._ensureInstance();");
+                sb.AppendLine("      const text = typeof message === \"string\" ? message : null;");
+                sb.AppendLine("      const bytes = message instanceof ArrayBuffer ? new Uint8Array(message) : null;");
+                sb.AppendLine($"      await session.exports[\"sharpflare_do_ws_message_{doName}\"](id, ws, text, bytes);");
+                sb.AppendLine("    } finally {");
+                sb.AppendLine("      flushConsole();");
+                sb.AppendLine("    }");
                 sb.AppendLine("  }");
             }
             if (hasDoWsClose)
             {
                 sb.AppendLine("  async webSocketClose(ws, code, reason, wasClean) {");
-                sb.AppendLine("    const { session, id } = await this._ensureInstance();");
-                sb.AppendLine($"    await session.exports[\"sharpflare_do_ws_close_{doName}\"](id, ws, code, reason ?? \"\", Boolean(wasClean));");
+                sb.AppendLine("    try {");
+                sb.AppendLine("      const { session, id } = await this._ensureInstance();");
+                sb.AppendLine($"      await session.exports[\"sharpflare_do_ws_close_{doName}\"](id, ws, code, reason ?? \"\", Boolean(wasClean));");
+                sb.AppendLine("    } finally {");
+                sb.AppendLine("      flushConsole();");
+                sb.AppendLine("    }");
                 sb.AppendLine("  }");
             }
             if (hasDoWsError)
             {
                 sb.AppendLine("  async webSocketError(ws, error) {");
-                sb.AppendLine("    const { session, id } = await this._ensureInstance();");
-                sb.AppendLine($"    await session.exports[\"sharpflare_do_ws_error_{doName}\"](id, ws, String(error ?? \"WebSocket error\"));");
+                sb.AppendLine("    try {");
+                sb.AppendLine("      const { session, id } = await this._ensureInstance();");
+                sb.AppendLine($"      await session.exports[\"sharpflare_do_ws_error_{doName}\"](id, ws, String(error ?? \"WebSocket error\"));");
+                sb.AppendLine("    } finally {");
+                sb.AppendLine("      flushConsole();");
+                sb.AppendLine("    }");
                 sb.AppendLine("  }");
             }
 
@@ -444,7 +761,6 @@ public sealed class GenerateSharpFlareWorkerTask : Microsoft.Build.Utilities.Tas
         var bracketStart = interopJson.IndexOf('[', exportsIdx);
         if (bracketStart < 0) return names;
 
-        // Find the matching closing ']' for the top-level "exports" array
         var depth = 0;
         var inString = false;
         var escaped = false;

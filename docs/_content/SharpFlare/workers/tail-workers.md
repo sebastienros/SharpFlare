@@ -7,7 +7,7 @@ Cloudflare Tail Workers receive batches of execution traces (`CfTailItem`) whene
 
 ## C# implementation
 
-```csharp title="Worker.cs"
+```csharp title="src/Worker.cs"
 using SharpFlare;
 
 [Worker]
@@ -17,7 +17,12 @@ public sealed class TailWorker : WorkerEntrypoint
     {
         foreach (var item in events)
         {
-            Console.WriteLine($"Script={item.ScriptName} Outcome={item.Outcome} Logs={item.LogsJson}");
+            Console.WriteLine($"Script={item.ScriptName} Method={item.Request?.Method} Status={item.Request?.Status} Outcome={item.Outcome} Logs={item.Logs.Count}");
+
+            foreach (var ex in item.Exceptions)
+            {
+                Console.Error.WriteLine($"Uncaught {ex.Name}: {ex.Message}");
+            }
 
             if (item.Outcome != "ok")
             {

@@ -8,7 +8,7 @@ public sealed record HelloPayload(string Message, string Method, string Path, st
 [JsonSerializable(typeof(HelloPayload))]
 internal partial class AppJsonContext : JsonSerializerContext;
 
-[Worker]
+[Worker(JsonContext = typeof(AppJsonContext))]
 public sealed class Worker : WorkerEntrypoint
 {
     private static readonly CfRouter Router = new CfRouter()
@@ -16,7 +16,7 @@ public sealed class Worker : WorkerEntrypoint
         {
             var envName = ctx.Env.TryGetVar("ENVIRONMENT") ?? "development";
             var payload = new HelloPayload("Hello from SharpFlare!", ctx.Request.Method, ctx.Request.Path, envName);
-            return CfResponse.Json(payload, AppJsonContext.Default.HelloPayload);
+            return CfResponse.Json(payload);
         })
         .Get("/hello/:name", ctx =>
         {

@@ -77,15 +77,10 @@ jobs:
         dotnet pack src/SharpFlare.Sdk/SharpFlare.Sdk.csproj -c Release -o "${{ runner.temp }}/packages" -p:ContinuousIntegrationBuild=True
         dotnet pack src/SharpFlare.Templates/SharpFlare.Templates.csproj -c Release -o "${{ runner.temp }}/packages" -p:ContinuousIntegrationBuild=True
 
-    - name: Verify dotnet new templates
+    - name: Verify NuGet packages & dotnet new templates
       if: matrix.os == 'ubuntu-latest'
       shell: bash
-      run: |
-        set -euo pipefail
-        dotnet new install "${{ runner.temp }}/packages"/SharpFlare.Templates.*.nupkg --force
-        for tpl in sharpflare-http sharpflare-scheduled sharpflare-durable sharpflare-queue; do
-          dotnet new "$tpl" -n "Test_${tpl//-/_}" -o "/tmp/tpl-$tpl"
-        done
+      run: ./scripts/verify-packages.sh "${{ runner.temp }}/packages"
 
     - name: Run Cloudflare workerd integration tests
       if: matrix.os == 'ubuntu-latest'
@@ -95,11 +90,14 @@ jobs:
     - name: Verify documentation site build (Douze)
       if: matrix.os == 'ubuntu-latest'
       shell: bash
+      env:
+        npm_config_loglevel: silent
+        npm_config_update_notifier: "false"
       run: |
         set -euo pipefail
         mkdir -p docs/_api
-        cp src/SharpFlare/bin/Release/net10.0-netwasm/SharpFlare.dll docs/_api/
-        cp src/SharpFlare/bin/Release/net10.0-netwasm/SharpFlare.xml docs/_api/
+        cp src/SharpFlare/bin/Release/net10.0/SharpFlare.dll docs/_api/
+        cp src/SharpFlare/bin/Release/net10.0/SharpFlare.xml docs/_api/
         dotnet tool install -g douze --prerelease --add-source https://f.feedz.io/sebastienros/douze/nuget/index.json
         douze -s docs --no-cache --plain
 

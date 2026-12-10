@@ -7,9 +7,8 @@ SharpFlare exposes Cloudflare's `WebSocketPair` API via `CfWebSocketPair` and `C
 
 ## WebSocket echo handler
 
-```csharp title="Worker.cs"
+```csharp title="src/Worker.cs"
 using SharpFlare;
-using SharpFlare.Bindings;
 
 [Worker]
 public sealed class Worker : WorkerEntrypoint

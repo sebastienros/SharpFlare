@@ -39,7 +39,7 @@ Cloudflare Workers limits total compressed (gzip) upload size to **3 MB** (Free 
 ## 4. Cloudflare sandbox rules
 
 - **No host filesystem**: `System.IO.File` cannot read host files in production. Use KV, R2, D1, or Durable Object Storage.
-- **No raw OS sockets**: `System.Net.Sockets` is unavailable. Use `CfFetch` for HTTP(S), `CfWebSocketPair` for WebSockets, or `CfHyperdrive` for pooled SQL databases.
+- **No POSIX OS sockets (`System.Net.Sockets`)**: Low-level BSD sockets are unavailable in Cloudflare's sandbox. Use `CfSocket` (`cloudflare:sockets`) for outbound TCP/TLS sockets, `CfHyperdrive.ConnectSocketAsync` for accelerated databases, `CfFetch` / `CfFetch.CreateHttpClient()` for HTTP(S), and `CfWebSocketPair` for WebSockets.
 - **No cross-request I/O handles**: Do not cache a request-scoped `JSObject` (`CfRequest` / `CfResponse`) in a `static` field and read it in a subsequent request.
 - **Per-isolate memory**: 128 MB RAM ceiling across all plans.
 - **CPU time limits**: 10 ms CPU time per request on Free plan; up to 30 s (configurable to 5 min) on Paid plans.
@@ -50,12 +50,16 @@ NetWasm 0.16 emits standardized WebAssembly Exception Handling (`exnref` / `try_
 
 ## 6. Large body streaming
 
-`CfRequest.TextAsync()`, `BytesAsync()`, and `CfR2Object.BytesAsync()` currently buffer payloads across linear memory. For multi-hundred-megabyte pass-through streams, forward the underlying `JSObject` handle directly so bytes stay inside `workerd` without entering Wasm memory.
+`CfRequest.TextAsync()`, `BytesAsync()`, and `CfR2Object.BytesAsync()` buffer payloads in linear memory. For multi-hundred-megabyte payloads, use `CfBodyStream` (`request.BodyStream`, `response.BodyStream`, `r2Obj.BodyStream`) with `CfResponse.Stream(...)`, `CfResponse.FromR2Object(...)`, or `bucket.PutAsync(key, stream)` so data stays in `workerd` without entering Wasm memory.
 
 ## 7. Durable Object hibernation
 
-In-memory C# fields on a `[DurableObject]` class live only as long as the isolate stays resident. Always persist durable state in `State.Storage` so hibernation or eviction never loses data.
+In-memory C# fields on a `[DurableObject]` class live only as long as the isolate stays resident. Always persist durable state in `State.Storage` (KV or `State.Storage.Sql`) so hibernation or eviction never loses data.
 
-## 8. NetWasm compiler licensing
+## 8. Unit testing vs Wasm runtime
 
-While SharpFlare itself is MIT-licensed and compiled `.wasm` output carries no license inheritance, NetWasm's compiler tooling (`NetWasm.Sdk`, `nwc`) is governed by the source-available **NetWasm Community License 1.0** (not an OSI-approved open-source license). Organizations with 250+ employees, USD $10M+ annual revenue, or Government Entities require a commercial license or Sponsors Commercial Grant. See [Licensing](licensing.md) for details.
+While `[Worker]` entrypoints deploy on `net10.0-netwasm`, `SharpFlare` also targets `net10.0` with in-memory fakes in `SharpFlare.Testing` (`TestCfRequest`, `FakeCfEnv`, `FakeCfKvNamespace`, `FakeCfR2Bucket`, `FakeCfD1Database`, `FakeCfQueue`, `FakeCfDurableObjectNamespace`, `FakeCfFetch`, `FakeCfCache`), so your business logic can be unit tested directly on desktop .NET. See [Unit & Integration Testing](testing.md).
+
+## 9. NetWasm compiler licensing
+
+While SharpFlare itself is MIT-licensed and compiled `.wasm` output carries no license inheritance, NetWasm's compiler tooling (`NetWasm.Sdk`, `nwc`) is governed by the source-available **NetWasm Community License 1.0** (not an OSI-approved open-source license). Organizations with 250+ employees, USD $10M+ annual revenue, or Government Entities require a commercial license or Sponsors Commercial Grant before commercial production deployment. See [Licensing](licensing.md) for details.

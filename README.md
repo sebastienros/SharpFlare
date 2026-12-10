@@ -16,11 +16,11 @@ SharpFlare compiles your C# Workers ahead-of-time into tiny, standalone WebAssem
 
 ## Why SharpFlare?
 
-- **Tiny AOT Wasm binaries** (~140 KB–1.2 MB uncompressed, ~55–290 KB gzipped — over 10× under Cloudflare's 3 MB Free tier limit).
-- **Zero-boilerplate MSBuild SDK (`SharpFlare.Sdk`)**: just `<Project Sdk="SharpFlare.Sdk">`.
-- **Compile-time Roslyn Source Generator (`SharpFlare.SourceGenerator`)**: decorate classes with `[Worker]` and `[DurableObject]`; SharpFlare generates WebAssembly exports and the Wrangler `shim.mjs` (including ES6 Durable Object class exports!) automatically.
-- **Full Cloudflare platform bindings** via `CfEnv` — Vars, Secrets, KV, R2, D1, Queues, Durable Objects (+ Alarms & Hibernatable WebSockets), Service Bindings, Workers AI, Vectorize, Hyperdrive, Cache API, Outbound Fetch, Cron Triggers, Tail Workers, WebSockets, and a raw `JSObject` escape hatch.
-- **Native Wrangler workflow**: `wrangler dev`, `wrangler deploy`, `wrangler secret put`, multi-worker service bindings, and `--test-scheduled` work out of the box.
+- **Tiny AOT Wasm binaries** (~165 KB–1.2 MB uncompressed, ~65–290 KB gzipped — over 10× under Cloudflare's 3 MB Free tier limit, with automatic binary Wasm import tree-shaking for `wasi-filesystem.mjs`).
+- **Zero-boilerplate MSBuild SDK (`SharpFlare.Sdk`)**: just `<Project Sdk="SharpFlare.Sdk">`. Runs fast `Debug` builds during `wrangler dev` (with `watch_dir` hot-reload on `src/`) and automatically switches to optimized `Release` (`wasm-opt -Oz`) on `wrangler deploy`.
+- **Compile-time Roslyn Source Generator (`SharpFlare.SourceGenerator`)**: decorate classes with `[Worker]` / `[Worker(JsonContext = ...)]` and `[DurableObject]`; SharpFlare generates WebAssembly exports, compile-time `env.Typed()` bindings from `wrangler.jsonc`, diagnostics (`SF0001`–`SF0007`), and the Wrangler `shim.mjs` automatically.
+- **Full Cloudflare platform bindings** via `CfEnv` — Vars, Secrets, KV, R2 (range/conditional & streaming), D1 (full 64-bit integer & `decimal` precision), Queues, Durable Objects (+ embedded SQLite `Storage.Sql`, Alarms & Hibernatable WebSockets), Service Bindings, Static Assets, Workers AI (including streaming), Vectorize, Hyperdrive, TCP/TLS `CfSocket` (`cloudflare:sockets`), Cache API, `HttpClient`, Cron Triggers, Tail Workers, WebSockets, and a raw `JSObject` escape hatch.
+- **Built-in unit & integration testing (`SharpFlare.Testing`)**: `SharpFlare` multi-targets `net10.0;net10.0-netwasm`, providing in-memory test doubles for every binding so Workers test fast under `dotnet test` in addition to end-to-end `workerd` integration tests.
 
 ---
 
@@ -28,24 +28,26 @@ SharpFlare compiles your C# Workers ahead-of-time into tiny, standalone WebAssem
 
 | Capability | SharpFlare (C# / .NET) |
 | :--- | :--- |
-| HTTP `fetch` handler | `[Worker]` + `FetchAsync` |
-| Built-in HTTP Router | `CfRouter` (`:param`, `{param}`, `*wildcard`, middleware) |
+| HTTP `fetch` handler | `[Worker]` + `FetchAsync` (+ `[Worker(JsonContext = ...)]`) |
+| Built-in HTTP Router | `CfRouter` (`:param`, `{param}`, `*wildcard`, `UseCors`, `CfAuthMiddleware`, `HEAD` fallback, RFC 9110 `Allow`) |
+| Cookies, Forms & Streaming | `Request.Cookies` / `WithCookie`, `FormDataAsync()`, `CfBodyStream`, `CfResponse.ServerSentEvents` |
 | Cron Triggers (`scheduled`) | `[Worker]` + `ScheduledAsync` |
 | Queues Producer & Consumer | `env.GetQueue(...)` / `QueueAsync` |
-| Durable Objects + Storage + Alarms | `[DurableObject]` + `DurableObjectBase` + `AlarmAsync` |
-| Tail Workers | `TailAsync` |
-| Vars & Secrets | `env.GetVar` / `env.GetSecret` |
+| Durable Objects + SQLite + Alarms | `[DurableObject]` + `DurableObjectBase` + `State.Storage.Sql` + `AlarmAsync` |
+| Tail Workers | `TailAsync` (`CfTailItem.Logs`, `Exceptions`, `Request`) |
+| Typed `wrangler.jsonc` Bindings | `env.Typed()` (`CfTypedEnv`, `WranglerBindings`) |
+| Vars, Secrets & Static Assets | `env.GetVar` / `env.GetSecret` / `env.GetAssets()` |
 | Workers KV | `env.GetKv(...)` |
-| R2 Object Storage | `env.GetBucket(...)` |
+| R2 Object Storage | `env.GetBucket(...)` (`CfR2GetOptions`, `CfResponse.FromR2Object`) |
 | D1 SQL Database | `env.GetD1(...)` |
 | Service Bindings | `env.GetService(...)` |
-| Workers AI | `env.GetAi(...)` |
-| Vectorize | `env.GetVectorize(...)` |
-| Hyperdrive | `env.GetHyperdrive(...)` |
-| Cache API & Outbound Fetch | `CfCache` / `CfFetch` |
+| Workers AI & Vectorize | `env.GetAi(...)` (`RunStreamAsync`) / `env.GetVectorize(...)` |
+| Hyperdrive & Edge Sockets | `env.GetHyperdrive(...)` / `CfSocket.ConnectAsync` (`cloudflare:sockets`) |
+| Cache API & Outbound `HttpClient` | `CfCache` / `CfFetch` / `CfFetch.CreateHttpClient()` |
 | WebSockets | `CfWebSocketPair` / `CfWebSocket` |
+| Structured Logging | `CfLogger` (`Trace`..`Critical`, single-line JSON) |
 | ExecutionContext (`waitUntil`) | `ctx.WaitUntil(Task)` |
-| Custom Build SDK & CLI Templates | `SharpFlare.Sdk` + `dotnet new sharpflare-*` |
+| Unit Testing & Build SDK | `SharpFlare.Testing` (`net10.0`) + `SharpFlare.Sdk` + `dotnet new sharpflare-*` |
 
 ---
 
@@ -82,7 +84,7 @@ dotnet new sharpflare-http -n MyApiWorker
 # Also available: sharpflare-scheduled, sharpflare-durable, sharpflare-queue
 ```
 
-### 3. Write Your Worker (`Worker.cs`)
+### 3. Write Your Worker (`src/Worker.cs`)
 
 ```csharp
 using System.Text.Json.Serialization;
@@ -93,13 +95,12 @@ public sealed record Greeting(string Message, string? Environment);
 [JsonSerializable(typeof(Greeting))]
 internal partial class AppJsonContext : JsonSerializerContext;
 
-[Worker]
+[Worker(JsonContext = typeof(AppJsonContext))]
 public sealed class Worker : WorkerEntrypoint
 {
     private static readonly CfRouter Router = new CfRouter()
         .Get("/", ctx => CfResponse.Json(
-            new Greeting("Hello from C# on Cloudflare Workers!", ctx.Env.TryGetVar("ENVIRONMENT")),
-            AppJsonContext.Default.Greeting))
+            new Greeting("Hello from C# on Cloudflare Workers!", ctx.Env.TryGetVar("ENVIRONMENT"))))
         .Get("/hello/:name", ctx => CfResponse.OkText($"Hello, {ctx.GetRequiredParam("name")}!"));
 
     public override Task<CfResponse> FetchAsync(CfRequest request, CfEnv env, CfExecutionContext ctx)
@@ -120,11 +121,10 @@ Your entire `.csproj` is just 5 lines:
 ### 4. Build & Run Locally with Wrangler (`workerd`)
 
 ```bash
-dotnet build -c Release
-npx wrangler dev
+npx wrangler dev      # fast Debug build + watch_dir on src/
 ```
 
-Or deploy directly to Cloudflare:
+Or deploy directly to Cloudflare (automatically switches to `Release` with `wasm-opt -Oz`):
 
 ```bash
 npx wrangler deploy
@@ -135,14 +135,14 @@ npx wrangler deploy
 
 ## Samples
 
-All samples build with `dotnet build -c Release` and run locally in Cloudflare's `workerd` runtime via `npx wrangler dev`:
+All samples use `src/Worker.cs` and run locally in Cloudflare's `workerd` runtime via `npx wrangler dev`:
 
 | Sample | What It Demonstrates |
 | :--- | :--- |
-| [samples/HelloWorker](samples/HelloWorker) | HTTP `CfRouter`, middleware, `:param` & `*wildcard` routes, source-gen JSON, Secrets (`.dev.vars`), Vars, binary payloads, `ctx.WaitUntil` |
+| [samples/HelloWorker](samples/HelloWorker) | HTTP `CfRouter`, `UseCors`, middleware, `:param` & `*wildcard` routes, cookies, multipart `FormDataAsync`, SSE streaming, `[Worker(JsonContext = ...)]`, Secrets (`.dev.vars`), Vars, binary payloads, `ctx.WaitUntil` |
 | [samples/ScheduledWorker](samples/ScheduledWorker) | Cron Triggers (`ScheduledAsync`) recording run history in Workers KV + HTTP status endpoint |
-| [samples/StorageWorker](samples/StorageWorker) | Full REST CRUD API backed by **Workers KV**, **R2 Object Storage**, and **D1 SQL** |
-| [samples/DurableObjectWorker](samples/DurableObjectWorker) | Stateful `[DurableObject]` Counter with transactional storage and scheduled **Alarms** (`AlarmAsync`) |
+| [samples/StorageWorker](samples/StorageWorker) | Full REST CRUD API backed by **Workers KV**, **R2 Object Storage** (zero-copy `FromR2Object` + conditional `304`), and **D1 SQL** (including 64-bit integers) |
+| [samples/DurableObjectWorker](samples/DurableObjectWorker) | Stateful `[DurableObject]` Counter with KV storage, embedded SQLite (`State.Storage.Sql`), and scheduled **Alarms** (`AlarmAsync`) |
 | [samples/QueueWorker](samples/QueueWorker) | **Cloudflare Queues** Producer (`POST /enqueue`) + Consumer (`QueueAsync` with `Ack()`) |
 | [samples/ServiceBindingsWorker](samples/ServiceBindingsWorker) | Multi-worker **Service Bindings** (`FrontendWorker` -> `BackendWorker`) + **WebSocket** echo server |
 
@@ -150,10 +150,16 @@ All samples build with `dotnet build -c Release` and run locally in Cloudflare's
 
 ## Running Tests
 
-Run the fast xUnit unit test suite (source generator, MSBuild SDK task, JSON helpers, and route matcher):
+Run the fast desktop xUnit unit test suite (source generator + `SF0001`–`SF0007` diagnostics, `wrangler.jsonc` typed env generation, MSBuild SDK task, SQL parameter serialization, HTTP router/middleware, and `SharpFlare.Testing` fakes):
 
 ```bash
 dotnet test tests/SharpFlare.Tests/SharpFlare.Tests.csproj -c Release
+```
+
+Run the end-to-end package & template smoke test (`pack`, isolated install, scaffold all 4 templates, build Debug & Release to `.wasm`):
+
+```bash
+./scripts/verify-packages.sh
 ```
 
 Run the end-to-end integration test suite across all 6 sample architectures live inside Cloudflare's `workerd` runtime via Wrangler (no Cloudflare account required):
@@ -180,7 +186,7 @@ Measured inside Cloudflare's `workerd` runtime via Wrangler on `darwin-arm64` �
 
 - **4.1× higher throughput & 13.9× lower CPU time** than TypeScript on CPU-bound compute (on par with Rust).
 - **Source-generated `System.Text.Json`** matches TypeScript handler CPU (`0.653 ms` vs `0.668 ms`).
-- **292.4 KB gzipped** total upload — over **10× below** Cloudflare's 3 MB Free-tier limit (and Workers without `System.Text.Json` compile down to **~141 KB raw Wasm**).
+- **292.4 KB gzipped** total upload — over **10× below** Cloudflare's 3 MB Free-tier limit (and Workers without `System.Text.Json` compile down to **~165 KB raw Wasm**).
 
 Reproduce locally:
 ```bash
@@ -197,9 +203,9 @@ Full guides, Cloudflare API references, Worker recipes, benchmarks, limitations,
 
 - [Getting Started](https://sebastienros.github.io/SharpFlare/guide/getting-started/)
 - [Architecture](https://sebastienros.github.io/SharpFlare/guide/architecture/)
-- [Developing Locally](https://sebastienros.github.io/SharpFlare/guide/developing/) & [Deploying to Cloudflare](https://sebastienros.github.io/SharpFlare/guide/deploying/)
+- [Developing Locally](https://sebastienros.github.io/SharpFlare/guide/developing/), [Unit & Integration Testing](https://sebastienros.github.io/SharpFlare/guide/testing/), & [Deploying to Cloudflare](https://sebastienros.github.io/SharpFlare/guide/deploying/)
 - [Worker Types (HTTP, Cron, Durable Objects, Queues, Service Bindings, WebSockets, Tail)](https://sebastienros.github.io/SharpFlare/workers/)
-- [Cloudflare APIs & Bindings (Env, Secrets, KV, R2, D1, Fetch, Cache, AI, Vectorize, Hyperdrive)](https://sebastienros.github.io/SharpFlare/bindings/)
+- [Cloudflare APIs & Bindings (Env, Secrets, KV, R2, D1, Fetch & HttpClient, Cache, AI, Vectorize, Hyperdrive & Sockets)](https://sebastienros.github.io/SharpFlare/bindings/)
 - [API Reference](https://sebastienros.github.io/SharpFlare/api/)
 - [Benchmarks](https://sebastienros.github.io/SharpFlare/benchmarks/)
 - [Limitations](https://sebastienros.github.io/SharpFlare/guide/limitations/)
@@ -208,8 +214,8 @@ Full guides, Cloudflare API references, Worker recipes, benchmarks, limitations,
 Build or preview the Douze documentation site (including the generated API reference) locally:
 
 ```bash
-dotnet build src/SharpFlare/SharpFlare.csproj -c Release
-mkdir -p docs/_api && cp src/SharpFlare/bin/Release/net10.0-netwasm/SharpFlare.{dll,xml} docs/_api/
+dotnet build src/SharpFlare/SharpFlare.csproj -c Release -f net10.0
+mkdir -p docs/_api && cp src/SharpFlare/bin/Release/net10.0/SharpFlare.{dll,xml} docs/_api/
 douze serve -s docs     # http://localhost:8080/SharpFlare/
 douze -s docs --plain   # builds docs/_site/SharpFlare
 ```

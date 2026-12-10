@@ -17,7 +17,7 @@ SharpFlare compiles your C# Workers ahead-of-time into tiny, standalone WebAssem
 ## Why SharpFlare?
 
 - **Tiny AOT Wasm binaries** (~165 KB–1.2 MB uncompressed, ~65–290 KB gzipped — over 10× under Cloudflare's 3 MB Free tier limit, with automatic binary Wasm import tree-shaking for `wasi-filesystem.mjs`).
-- **Zero-boilerplate SDK (`SharpFlare.Sdk`) & file-based apps**: just one line at the top of `Worker.cs` (`#:sdk SharpFlare.Sdk@0.2.0`) — **no `.csproj` required** (or `<Project Sdk="SharpFlare.Sdk">` when using a project file). Runs fast `Debug` builds during `wrangler dev` (with `watch_dir` hot-reload) and automatically switches to optimized `Release` (`wasm-opt -Oz`) on `wrangler deploy`.
+- **Zero-boilerplate SDK (`SharpFlare.Sdk`) & file-based apps**: just one line at the top of `Worker.cs` (`#:sdk SharpFlare.Sdk@0.2.1`) — **no `.csproj` required** (or `<Project Sdk="SharpFlare.Sdk">` when using a project file). Runs fast `Debug` builds during `wrangler dev` (with `watch_dir` hot-reload) and automatically switches to optimized `Release` (`wasm-opt -Oz`) on `wrangler deploy`.
 - **Compile-time Roslyn Source Generator (`SharpFlare.SourceGenerator`)**: decorate classes with `[Worker]` / `[Worker(JsonContext = ...)]` and `[DurableObject]`; SharpFlare generates WebAssembly exports, compile-time `env.Typed()` bindings from `wrangler.jsonc`, diagnostics (`SF0001`–`SF0007`), and the Wrangler `shim.mjs` automatically.
 - **Full Cloudflare platform bindings** via `CfEnv` — Vars, Secrets, KV, R2 (range/conditional & streaming), D1 (full 64-bit integer & `decimal` precision), Queues, Durable Objects (+ embedded SQLite `Storage.Sql`, Alarms & Hibernatable WebSockets), Service Bindings, Static Assets, Workers AI (including streaming), Vectorize, Hyperdrive, TCP/TLS `CfSocket` (`cloudflare:sockets`), Cache API, `HttpClient`, Cron Triggers, Tail Workers, WebSockets, and a raw `JSObject` escape hatch.
 - **Built-in unit & integration testing (`SharpFlare.Testing`)**: `SharpFlare` multi-targets `net10.0;net10.0-netwasm`, providing in-memory test doubles for every binding so Workers test fast under `dotnet test` in addition to end-to-end `workerd` integration tests.
@@ -78,7 +78,7 @@ This creates three NuGet packages in each project's `bin/Release/` directory:
 ### 2. Create a Worker from Templates
 
 ```bash
-dotnet new install ./src/SharpFlare.Templates/bin/Release/SharpFlare.Templates.0.2.0-preview.1.nupkg
+dotnet new install ./src/SharpFlare.Templates/bin/Release/SharpFlare.Templates.0.2.1-preview.1.nupkg
 
 dotnet new sharpflare-http -n MyApiWorker
 # Also available: sharpflare-scheduled, sharpflare-durable, sharpflare-queue
@@ -89,7 +89,7 @@ Each template scaffolds a **file-based .NET 10 application** with just two files
 ### 3. Write Your Worker (`Worker.cs`)
 
 ```csharp
-#:sdk SharpFlare.Sdk@0.2.0
+#:sdk SharpFlare.Sdk@0.2.1
 // Switch to .NET 12 NativeAOT WASI (requires a daily .NET 12 SDK):
 // #:property TargetFramework=net12.0-wasi
 

@@ -43,7 +43,7 @@ Each template creates a **.NET 10 file-based application** with just two files â
 Inspect `Worker.cs`:
 
 ```csharp title="Worker.cs"
-#:sdk SharpFlare.Sdk@0.2.0
+#:sdk SharpFlare.Sdk@0.2.1
 // Switch to .NET 12 NativeAOT WASI (requires a daily .NET 12 SDK):
 // #:property TargetFramework=net12.0-wasi
 

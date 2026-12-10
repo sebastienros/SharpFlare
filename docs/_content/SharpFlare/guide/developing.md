@@ -33,7 +33,7 @@ dotnet build Worker.cs -t:GenerateWranglerConfig
 File-based apps require `.NET 10.0.300+` to include additional source files directly with `#:include` and add NuGet packages with `#:package`:
 
 ```csharp title="Worker.cs"
-#:sdk SharpFlare.Sdk@0.2.0
+#:sdk SharpFlare.Sdk@0.2.1
 #:include Routes/**/*.cs
 #:package Some.AotPackage@1.0.0
 ```
@@ -124,6 +124,6 @@ cd samples/ServiceBindingsWorker/FrontendWorker && npx wrangler dev --port 8787
 Override `SharpFlareWorkerOutputDir` with a `#:property` directive in `Worker.cs` (or inside `<PropertyGroup>` if using a `.csproj`):
 
 ```csharp title="Worker.cs"
-#:sdk SharpFlare.Sdk@0.2.0
+#:sdk SharpFlare.Sdk@0.2.1
 #:property SharpFlareWorkerOutputDir=$(MSBuildProjectDirectory)/dist/worker
 ```

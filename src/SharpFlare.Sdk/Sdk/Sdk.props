@@ -3,7 +3,7 @@
           Condition="Exists('$(MSBuildThisFileDirectory)SharpFlare.Version.props')" />
 
   <PropertyGroup>
-    <SharpFlareSdkVersion Condition="'$(SharpFlareSdkVersion)' == ''">0.2.0</SharpFlareSdkVersion>
+    <SharpFlareSdkVersion Condition="'$(SharpFlareSdkVersion)' == ''">0.2.1</SharpFlareSdkVersion>
     <SharpFlareNetWasmSdkVersion Condition="'$(SharpFlareNetWasmSdkVersion)' == ''">0.16.1</SharpFlareNetWasmSdkVersion>
     <SharpFlareWasiSdkVersion Condition="'$(SharpFlareWasiSdkVersion)' == ''">34.0</SharpFlareWasiSdkVersion>
     <SharpFlareAutoAcquireWasiSdk Condition="'$(SharpFlareAutoAcquireWasiSdk)' == ''">true</SharpFlareAutoAcquireWasiSdk>

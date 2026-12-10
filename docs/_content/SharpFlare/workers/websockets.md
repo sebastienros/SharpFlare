@@ -8,7 +8,7 @@ SharpFlare exposes Cloudflare's `WebSocketPair` API via `CfWebSocketPair` and `C
 ## WebSocket echo handler
 
 ```csharp title="Worker.cs"
-#:sdk SharpFlare.Sdk@0.2.0
+#:sdk SharpFlare.Sdk@0.2.1
 
 using SharpFlare;
 

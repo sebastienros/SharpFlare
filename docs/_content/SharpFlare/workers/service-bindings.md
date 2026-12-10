@@ -8,7 +8,7 @@ Service Bindings connect two Workers directly inside Cloudflare's edge with zero
 ## Calling another Worker
 
 ```csharp title="FrontendWorker/Worker.cs"
-#:sdk SharpFlare.Sdk@0.2.0
+#:sdk SharpFlare.Sdk@0.2.1
 
 using SharpFlare;
 

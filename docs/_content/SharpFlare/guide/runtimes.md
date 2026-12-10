@@ -6,7 +6,7 @@ description: Compare SharpFlare's two AOT WebAssembly targets — net10.0-netwas
 SharpFlare supports **two** ahead-of-time WebAssembly runtimes behind the exact same C# API (`[Worker]`, `[DurableObject]`, `CfRouter`, `CfEnv`, and all Cloudflare bindings). You can switch between them at any time with a single `#:property` directive at the top of your file-based `Worker.cs`:
 
 ```csharp title="Worker.cs"
-#:sdk SharpFlare.Sdk@0.2.0
+#:sdk SharpFlare.Sdk@0.2.1
 
 // Option A (default): NetWasm (net10.0-netwasm) — no extra directive needed
 

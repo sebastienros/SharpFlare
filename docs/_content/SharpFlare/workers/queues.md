@@ -8,7 +8,7 @@ Cloudflare Queues lets you decouple slow or bursty background work from HTTP req
 ## Producer and consumer example
 
 ```csharp title="Worker.cs"
-#:sdk SharpFlare.Sdk@0.2.0
+#:sdk SharpFlare.Sdk@0.2.1
 
 using System.Text.Json.Serialization;
 using SharpFlare;

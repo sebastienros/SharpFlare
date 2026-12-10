@@ -8,7 +8,7 @@ Durable Objects provide strongly consistent, stateful actors on Cloudflare's edg
 ## C# implementation
 
 ```csharp title="Worker.cs"
-#:sdk SharpFlare.Sdk@0.2.0
+#:sdk SharpFlare.Sdk@0.2.1
 
 using System.Text.Json.Serialization;
 using SharpFlare;

@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
-    <VersionPrefix>0.2.0</VersionPrefix>
+    <VersionPrefix>0.2.1</VersionPrefix>
     <VersionSuffix>preview.1</VersionSuffix>
     <Authors>SharpFlare Contributors</Authors>
     <Company>SharpFlare</Company>

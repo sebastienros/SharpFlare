@@ -8,7 +8,7 @@ Cloudflare Tail Workers receive batches of execution traces (`CfTailItem`) whene
 ## C# implementation
 
 ```csharp title="Worker.cs"
-#:sdk SharpFlare.Sdk@0.2.0
+#:sdk SharpFlare.Sdk@0.2.1
 
 using SharpFlare;
 

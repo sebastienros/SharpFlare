@@ -8,7 +8,7 @@ HTTP Workers handle incoming web traffic via `FetchAsync`. SharpFlare includes `
 ## Complete example
 
 ```csharp title="Worker.cs"
-#:sdk SharpFlare.Sdk@0.2.0
+#:sdk SharpFlare.Sdk@0.2.1
 
 using System.Text;
 using System.Text.Json.Serialization;

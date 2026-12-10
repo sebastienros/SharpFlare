@@ -8,7 +8,7 @@ Cloudflare Cron Triggers invoke your Worker on a UTC schedule without needing an
 ## C# implementation
 
 ```csharp title="Worker.cs"
-#:sdk SharpFlare.Sdk@0.2.0
+#:sdk SharpFlare.Sdk@0.2.1
 
 using System.Text.Json.Serialization;
 using SharpFlare;

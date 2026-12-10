@@ -4,6 +4,6 @@
     "rollForward": "latestMajor"
   },
   "msbuild-sdks": {
-    "NetWasm.Sdk": "0.16.0"
+    "NetWasm.Sdk": "0.16.1"
   }
 }

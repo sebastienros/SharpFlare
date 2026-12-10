@@ -45,5 +45,5 @@ Applies to `NetWasm.Sdk`, `NetWasm.Compiler.Tasks`, `NetWasm.Toolchain`, `NetWas
 - **Runtime & Hosting Libraries**: `NetWasm.CoreLib`, `NetWasm.Hosting` JavaScript runtime modules, and linked runtime support are licensed under the **MIT License** (with `NetWasmGC` under **Apache 2.0**, and Emscripten/musl/LLVM runtime components under MIT / Apache-2.0-with-LLVM-exception / NCSA).
 
 :::note[Not legal advice]
-This summary reflects `NetWasm Community License 1.0` (revised 22 October 2026) shipped with `NetWasm.Sdk 0.16.0`. Always review the full `LICENSE.txt` included in the `NetWasm.Sdk` NuGet package or at [github.com/zion-sati/netwasm](https://github.com/zion-sati/netwasm) for authoritative terms.
+This summary reflects `NetWasm Community License 1.0` (revised 22 October 2026) shipped with `NetWasm.Sdk 0.16.1`. Always review the full `LICENSE.txt` included in the `NetWasm.Sdk` NuGet package or at [github.com/zion-sati/netwasm](https://github.com/zion-sati/netwasm) for authoritative terms.
 :::

@@ -3,8 +3,8 @@
           Condition="Exists('$(MSBuildThisFileDirectory)SharpFlare.Version.props')" />
 
   <PropertyGroup>
-    <SharpFlareSdkVersion Condition="'$(SharpFlareSdkVersion)' == ''">0.1.0-preview.1</SharpFlareSdkVersion>
-    <SharpFlareNetWasmSdkVersion Condition="'$(SharpFlareNetWasmSdkVersion)' == ''">0.16.0</SharpFlareNetWasmSdkVersion>
+    <SharpFlareSdkVersion Condition="'$(SharpFlareSdkVersion)' == ''">0.2.0</SharpFlareSdkVersion>
+    <SharpFlareNetWasmSdkVersion Condition="'$(SharpFlareNetWasmSdkVersion)' == ''">0.16.1</SharpFlareNetWasmSdkVersion>
     <SharpFlareSdkRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..'))</SharpFlareSdkRoot>
     <!-- Default to Release (with wasm-opt -Oz) when invoked by `wrangler deploy`, while keeping fast Debug builds for `wrangler dev`. -->
     <Configuration Condition="'$(Configuration)' == '' AND $([System.String]::Copy('$(WRANGLER_COMMAND)').Contains('deploy'))">Release</Configuration>

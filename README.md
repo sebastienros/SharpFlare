@@ -78,7 +78,7 @@ This creates three NuGet packages in each project's `bin/Release/` directory:
 ### 2. Create a Worker from Templates
 
 ```bash
-dotnet new install ./src/SharpFlare.Templates/bin/Release/SharpFlare.Templates.0.1.0-preview.1.nupkg
+dotnet new install ./src/SharpFlare.Templates/bin/Release/SharpFlare.Templates.0.2.0-preview.1.nupkg
 
 dotnet new sharpflare-http -n MyApiWorker
 # Also available: sharpflare-scheduled, sharpflare-durable, sharpflare-queue

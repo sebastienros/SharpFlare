@@ -41,7 +41,7 @@ cd MyEdgeApi
 Inspect `MyEdgeApi.csproj`:
 
 ```xml title="MyEdgeApi.csproj"
-<Project Sdk="SharpFlare.Sdk/0.1.0-preview.1">
+<Project Sdk="SharpFlare.Sdk/0.2.0">
   <PropertyGroup>
     <TargetFramework>net10.0-netwasm</TargetFramework>
     <Nullable>enable</Nullable>

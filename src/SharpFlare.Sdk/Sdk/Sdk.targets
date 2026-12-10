@@ -28,6 +28,11 @@
 
   <Import Project="Sdk.targets" Sdk="NetWasm.Sdk" Version="$(SharpFlareNetWasmSdkVersion)" />
 
+  <!-- SharpFlare's generated shim.mjs supplies 'sharpflare.host' directly via consumerModules. -->
+  <ItemGroup Condition="'$(NetWasmGuestFramework)' == 'true' AND ('$(_NetWasmWorkerKind)' != '' OR '$(OutputType)' != 'Library')">
+    <NetWasmJavaScriptModule Include="sharpflare.host" HostSupplied="true" />
+  </ItemGroup>
+
   <PropertyGroup>
     <_SharpFlareTasksAssembly Condition="'$(_SharpFlareTasksAssembly)' == '' AND Exists('$(SharpFlareSdkRoot)/tasks/netstandard2.0/SharpFlare.Sdk.Tasks.dll')">$(SharpFlareSdkRoot)/tasks/netstandard2.0/SharpFlare.Sdk.Tasks.dll</_SharpFlareTasksAssembly>
     <_SharpFlareTasksAssembly Condition="'$(_SharpFlareTasksAssembly)' == '' AND Exists('$(SharpFlareSdkRoot)/SharpFlare.Sdk.csproj')">$([System.IO.Path]::Combine('$(SharpFlareSdkRoot)', 'bin', '$(Configuration)', 'netstandard2.0', 'SharpFlare.Sdk.Tasks.dll'))</_SharpFlareTasksAssembly>

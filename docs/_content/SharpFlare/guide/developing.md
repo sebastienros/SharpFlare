@@ -7,7 +7,7 @@ SharpFlare integrates directly with Cloudflare's **Wrangler** CLI so your inner 
 
 ## Project configuration (`wrangler.jsonc`)
 
-Every SharpFlare project connects to Wrangler via a custom `build.command` and `build.watch_dir`:
+Every SharpFlare Worker connects to Wrangler via a custom `build.command` and `build.watch_dir`:
 
 ```jsonc title="wrangler.jsonc"
 {
@@ -16,8 +16,8 @@ Every SharpFlare project connects to Wrangler via a custom `build.command` and `
   "compatibility_date": "2026-01-01",
   "minify": true,
   "build": {
-    "command": "dotnet build MyWorker.csproj",
-    "watch_dir": ["src", "MyWorker.csproj"]
+    "command": "dotnet build Worker.cs",
+    "watch_dir": ["Worker.cs"]
   }
 }
 ```
@@ -25,7 +25,25 @@ Every SharpFlare project connects to Wrangler via a custom `build.command` and `
 You can generate a starter `wrangler.jsonc` at any time with MSBuild:
 
 ```bash
-dotnet build -t:GenerateWranglerConfig
+dotnet build Worker.cs -t:GenerateWranglerConfig
+```
+
+## Multi-file Workers & converting to `.csproj`
+
+File-based apps require `.NET 10.0.300+` to include additional source files directly with `#:include` and add NuGet packages with `#:package`:
+
+```csharp title="Worker.cs"
+#:sdk SharpFlare.Sdk@0.2.0
+#:include Routes/**/*.cs
+#:package Some.AotPackage@1.0.0
+```
+
+Remember to add any included folders (such as `"Routes"`) to `build.watch_dir` in `wrangler.jsonc` — avoid watching `"."`, which would also watch `build/worker/` and trigger rebuild loops.
+
+If you later want a traditional `.csproj` (for solution integration or desktop `net10.0` unit test references), convert in one command:
+
+```bash
+dotnet project convert Worker.cs
 ```
 
 ## Running the local edge server
@@ -33,13 +51,13 @@ dotnet build -t:GenerateWranglerConfig
 ```bash
 npx wrangler dev
 # or via MSBuild:
-dotnet build -t:WranglerDev
+dotnet build Worker.cs -t:WranglerDev
 ```
 
-Wrangler runs `dotnet build`, bundles `build/worker/shim.mjs` + `.wasm`, and boots Cloudflare's local `workerd` runtime on `http://localhost:8787`.
+Wrangler runs `dotnet build Worker.cs`, bundles `build/worker/shim.mjs` + `.wasm`, and boots Cloudflare's local `workerd` runtime on `http://localhost:8787`.
 
 :::tip[Fast Debug builds vs optimized Release builds]
-`SharpFlare.Sdk` inspects `WRANGLER_COMMAND` automatically: `wrangler dev` runs a fast `Debug` build (skipping `wasm-opt -Oz`), while `wrangler deploy` automatically compiles in `Release` mode with `wasm-opt -Oz`. Running `dotnet clean` removes both `bin/`/`obj/` and `build/worker/`.
+`SharpFlare.Sdk` inspects `WRANGLER_COMMAND` automatically: `wrangler dev` runs a fast `Debug` build (skipping `wasm-opt -Oz`), while `wrangler deploy` automatically compiles in `Release` mode with `wasm-opt -Oz`. Running `dotnet clean Worker.cs` removes both cached build artifacts and `build/worker/`.
 :::
 
 ## Compile-time strongly-typed bindings (`env.Typed()`)
@@ -103,10 +121,9 @@ cd samples/ServiceBindingsWorker/FrontendWorker && npx wrangler dev --port 8787
 
 ## Customizing the Worker output path
 
-Override `SharpFlareWorkerOutputDir` in your `.csproj` if you prefer a different output directory:
+Override `SharpFlareWorkerOutputDir` with a `#:property` directive in `Worker.cs` (or inside `<PropertyGroup>` if using a `.csproj`):
 
-```xml title="MyWorker.csproj"
-<PropertyGroup>
-  <SharpFlareWorkerOutputDir>$(MSBuildProjectDirectory)/dist/worker</SharpFlareWorkerOutputDir>
-</PropertyGroup>
+```csharp title="Worker.cs"
+#:sdk SharpFlare.Sdk@0.2.0
+#:property SharpFlareWorkerOutputDir=$(MSBuildProjectDirectory)/dist/worker
 ```

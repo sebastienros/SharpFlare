@@ -17,7 +17,7 @@ SharpFlare compiles your C# Workers ahead-of-time into tiny, standalone WebAssem
 ## Why SharpFlare?
 
 - **Tiny AOT Wasm binaries** (~165 KB–1.2 MB uncompressed, ~65–290 KB gzipped — over 10× under Cloudflare's 3 MB Free tier limit, with automatic binary Wasm import tree-shaking for `wasi-filesystem.mjs`).
-- **Zero-boilerplate MSBuild SDK (`SharpFlare.Sdk`)**: just `<Project Sdk="SharpFlare.Sdk">`. Runs fast `Debug` builds during `wrangler dev` (with `watch_dir` hot-reload on `src/`) and automatically switches to optimized `Release` (`wasm-opt -Oz`) on `wrangler deploy`.
+- **Zero-boilerplate SDK (`SharpFlare.Sdk`) & file-based apps**: just one line at the top of `Worker.cs` (`#:sdk SharpFlare.Sdk@0.2.0`) — **no `.csproj` required** (or `<Project Sdk="SharpFlare.Sdk">` when using a project file). Runs fast `Debug` builds during `wrangler dev` (with `watch_dir` hot-reload) and automatically switches to optimized `Release` (`wasm-opt -Oz`) on `wrangler deploy`.
 - **Compile-time Roslyn Source Generator (`SharpFlare.SourceGenerator`)**: decorate classes with `[Worker]` / `[Worker(JsonContext = ...)]` and `[DurableObject]`; SharpFlare generates WebAssembly exports, compile-time `env.Typed()` bindings from `wrangler.jsonc`, diagnostics (`SF0001`–`SF0007`), and the Wrangler `shim.mjs` automatically.
 - **Full Cloudflare platform bindings** via `CfEnv` — Vars, Secrets, KV, R2 (range/conditional & streaming), D1 (full 64-bit integer & `decimal` precision), Queues, Durable Objects (+ embedded SQLite `Storage.Sql`, Alarms & Hibernatable WebSockets), Service Bindings, Static Assets, Workers AI (including streaming), Vectorize, Hyperdrive, TCP/TLS `CfSocket` (`cloudflare:sockets`), Cache API, `HttpClient`, Cron Triggers, Tail Workers, WebSockets, and a raw `JSObject` escape hatch.
 - **Built-in unit & integration testing (`SharpFlare.Testing`)**: `SharpFlare` multi-targets `net10.0;net10.0-netwasm`, providing in-memory test doubles for every binding so Workers test fast under `dotnet test` in addition to end-to-end `workerd` integration tests.
@@ -73,7 +73,7 @@ To pack the three NuGet packages (`SharpFlare`, `SharpFlare.Sdk`, and `SharpFlar
 This creates three NuGet packages in each project's `bin/Release/` directory:
 - `SharpFlare` — core C# runtime library + bundled Roslyn source generator
 - `SharpFlare.Sdk` — custom MSBuild SDK for building and bundling Cloudflare Workers
-- `SharpFlare.Templates` — `dotnet new` project templates
+- `SharpFlare.Templates` — `dotnet new` file-based Worker templates
 
 ### 2. Create a Worker from Templates
 
@@ -84,9 +84,15 @@ dotnet new sharpflare-http -n MyApiWorker
 # Also available: sharpflare-scheduled, sharpflare-durable, sharpflare-queue
 ```
 
-### 3. Write Your Worker (`src/Worker.cs`)
+Each template scaffolds a **file-based .NET 10 application** with just two files — `Worker.cs` and `wrangler.jsonc` — and **no `.csproj` required**.
+
+### 3. Write Your Worker (`Worker.cs`)
 
 ```csharp
+#:sdk SharpFlare.Sdk@0.2.0
+// Switch to .NET 12 NativeAOT WASI (requires a daily .NET 12 SDK):
+// #:property TargetFramework=net12.0-wasi
+
 using System.Text.Json.Serialization;
 using SharpFlare;
 
@@ -108,40 +114,28 @@ public sealed class Worker : WorkerEntrypoint
 }
 ```
 
-Your entire `.csproj` is just 5 lines — and you can choose between **NetWasm** (`net10.0-netwasm`, default) or **.NET 12 NativeAOT WASI** (`net12.0-wasi`) simply by switching `<TargetFramework>`:
+Need extra source files? Include them with `#:include Helpers.cs` (`.NET 10.0.300+`). Need a traditional `.csproj` later (for example, to add the Worker to a solution or multi-target `net10.0` for desktop unit tests)? Run `dotnet project convert Worker.cs` at any time.
 
-```xml
-<Project Sdk="SharpFlare.Sdk">
-  <PropertyGroup>
-    <!-- Option A (default): NetWasm — ultra-small binaries (~165 KB–880 KB raw / ~65–290 KB gzip) -->
-    <TargetFramework>net10.0-netwasm</TargetFramework>
-
-    <!-- Option B (experimental): .NET 12 NativeAOT WASI — full NativeAOT reflection/BCL parity, ~2.2 MB raw (~800 KB gzip), ~13 MB RAM, 100% MIT toolchain -->
-    <!-- <TargetFramework>net12.0-wasi</TargetFramework> -->
-  </PropertyGroup>
-</Project>
-```
-
-> **Note for `net12.0-wasi`:** Requires a daily [.NET 12 SDK](https://github.com/dotnet/sdk) and the `dotnet12` daily NuGet feed (`https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet12/nuget/v3/index.json`). `SharpFlare.Sdk` automatically configures NativeAOT WASI reactor linking, 1 MB stack / 4 MB GC segment tuning, and downloads/caches `wasi-sdk` under `~/.wasi-sdk/` if `WASI_SDK_PATH` is not set.
+> **Note for `net12.0-wasi`:** Requires a daily [.NET 12 SDK](https://github.com/dotnet/sdk) and the `dotnet12` daily NuGet feed (`https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet12/nuget/v3/index.json`). `SharpFlare.Sdk` automatically configures NativeAOT WASI reactor linking, 1 MB stack / 4 MB GC segment tuning, and downloads/caches `wasi-sdk` under `~/.wasi-sdk/` if `WASI_SDK_PATH` is not set. For file-based apps targeting `net12.0-wasi`, build with `dotnet publish Worker.cs`.
 
 ### 4. Build & Run Locally with Wrangler (`workerd`)
 
 ```bash
-npx wrangler dev      # fast Debug build + watch_dir on src/
+npx wrangler dev      # fast Debug build + watch_dir on Worker.cs
 ```
 
 Or deploy directly to Cloudflare (automatically switches to `Release` with `wasm-opt -Oz` / NativeAOT strip):
 
 ```bash
 npx wrangler deploy
-# or: dotnet build -t:WranglerDeploy
+# or: dotnet build Worker.cs -t:WranglerDeploy
 ```
 
 ---
 
 ## Choosing a WebAssembly Runtime (`net10.0-netwasm` vs `net12.0-wasi`)
 
-Both targets compile the exact same SharpFlare C# API (`[Worker]`, `[DurableObject]`, `CfRouter`, `CfEnv`, and all bindings) ahead-of-time to standalone WebAssembly — switch `<TargetFramework>` anytime to pick the trade-off that fits your Worker:
+Both targets compile the exact same SharpFlare C# API (`[Worker]`, `[DurableObject]`, `CfRouter`, `CfEnv`, and all bindings) ahead-of-time to standalone WebAssembly — uncomment `#:property TargetFramework=net12.0-wasi` (or switch `<TargetFramework>` in a `.csproj`) anytime to pick the trade-off that fits your Worker:
 
 | Capability | `net10.0-netwasm` (NetWasm, default) | `net12.0-wasi` (.NET 12 NativeAOT WASI) |
 | :--- | :--- | :--- |
@@ -167,7 +161,7 @@ See **[Choosing a Runtime](docs/_content/SharpFlare/guide/runtimes.md)** for the
 
 ## Samples
 
-All samples use `src/Worker.cs` and run locally in Cloudflare's `workerd` runtime via `npx wrangler dev`:
+All in-repo samples live in `samples/` and run locally in Cloudflare's `workerd` runtime via `npx wrangler dev` *(in-repo samples keep a minimal `.csproj` to import the local source `src/SharpFlare.Sdk` directly inside `SharpFlare.slnx`, whereas `dotnet new sharpflare-*` templates and user projects use file-based `Worker.cs` with `#:sdk SharpFlare.Sdk@...`)*:
 
 | Sample | What It Demonstrates |
 | :--- | :--- |

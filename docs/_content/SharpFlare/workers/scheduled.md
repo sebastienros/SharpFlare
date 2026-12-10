@@ -7,7 +7,9 @@ Cloudflare Cron Triggers invoke your Worker on a UTC schedule without needing an
 
 ## C# implementation
 
-```csharp title="src/Worker.cs"
+```csharp title="Worker.cs"
+#:sdk SharpFlare.Sdk@0.2.0
+
 using System.Text.Json.Serialization;
 using SharpFlare;
 
@@ -52,8 +54,8 @@ public sealed class Worker : WorkerEntrypoint
   "main": "build/worker/shim.mjs",
   "compatibility_date": "2026-01-01",
   "build": {
-    "command": "dotnet build ScheduledWorker.csproj",
-    "watch_dir": ["src", "ScheduledWorker.csproj"]
+    "command": "dotnet build Worker.cs",
+    "watch_dir": ["Worker.cs"]
   },
   "triggers": {
     "crons": ["*/5 * * * *", "0 0 * * *"]

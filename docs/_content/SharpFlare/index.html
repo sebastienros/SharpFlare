@@ -9,7 +9,7 @@ body_class: home
     <div class="hero__copy">
       <p class="eyebrow"><span class="eyebrow__dot"></span>C# / .NET for Cloudflare Workers</p>
       <h1 class="hero__title">C# in. Edge Workers out. <em>Without the heavy runtime.</em></h1>
-      <p class="hero__lede">SharpFlare compiles idiomatic C# and .NET into compact standalone WebAssembly modules for Cloudflare Workers. Write HTTP APIs, Cron Triggers, Durable Objects, Queues, and WebSockets with a 5-line <code>.csproj</code> and deploy with Wrangler.</p>
+      <p class="hero__lede">SharpFlare compiles idiomatic C# and .NET into compact standalone WebAssembly modules for Cloudflare Workers. Write HTTP APIs, Cron Triggers, Durable Objects, Queues, and WebSockets in a single file-based <code>Worker.cs</code> with no <code>.csproj</code> required, and deploy with Wrangler.</p>
       <div class="hero__actions">
         <a class="button button--primary" href="{{ meta.base }}guide/getting-started/">Get started</a>
         <a class="button button--ghost" href="{{ meta.base }}benchmarks/">View benchmarks</a>
@@ -23,8 +23,8 @@ body_class: home
     <div class="hero__visual" aria-label="Building a SharpFlare Worker">
       <div class="terminal">
         <div class="terminal__bar"><span></span><span></span><span></span><p>~/my-worker</p></div>
-{% raw %}<pre class="terminal__body"><code><span class="t-prompt">$</span> dotnet build -c Release
-  Compiling MyWorker.dll for wasm32...
+{% raw %}<pre class="terminal__body"><code><span class="t-prompt">$</span> dotnet build Worker.cs -c Release
+  Compiling Worker.dll for wasm32...
   Optimizing module with wasm-opt -Oz...
   <span class="t-ok">✓</span> SharpFlare: Emitted build/worker/ (292 KB gzipped)
 <span class="t-prompt">$</span> npx wrangler dev
@@ -49,7 +49,7 @@ body_class: home
       <li><span class="n">05</span><h3>KV, R2 &amp; D1 SQL</h3><p>First-class typed bindings for Workers KV, R2 object storage, and parameterized D1 SQLite queries.</p><a href="{{ meta.base }}bindings/">Cloudflare APIs</a></li>
       <li><span class="n">06</span><h3>Service Bindings &amp; WebSockets</h3><p>Zero-overhead Worker-to-Worker RPC via <code>env.GetService</code> plus edge WebSockets with <code>CfWebSocketPair</code>.</p><a href="{{ meta.base }}workers/service-bindings/">Service Bindings</a></li>
       <li><span class="n">07</span><h3>Workers AI &amp; Vectorize</h3><p>Run edge ML models via <code>env.GetAi</code>, vector search with <code>env.GetVectorize</code>, and pooled SQL via <code>env.GetHyperdrive</code>.</p><a href="{{ meta.base }}bindings/ai-vectorize-hyperdrive/">AI &amp; Vectorize</a></li>
-      <li><span class="n">08</span><h3>Custom MSBuild SDK</h3><p>One line in your <code>.csproj</code>: <code>&lt;Project Sdk="SharpFlare.Sdk"&gt;</code>. Emits a self-contained Wrangler bundle automatically.</p><a href="{{ meta.base }}guide/architecture/">Architecture</a></li>
+      <li><span class="n">08</span><h3>File-Based SDK</h3><p>One line at the top of <code>Worker.cs</code>: <code>#:sdk SharpFlare.Sdk@0.2.0</code>. Emits a self-contained Wrangler bundle with no <code>.csproj</code>.</p><a href="{{ meta.base }}guide/architecture/">Architecture</a></li>
       <li><span class="n">09</span><h3>Zero-Reflection Source Gen</h3><p>Compile-time Roslyn generator emits only the <code>[JSExport]</code> bridges you implement, keeping Wasm binaries lean.</p><a href="{{ meta.base }}guide/limitations/">Limitations</a></li>
     </ol>
   </section>
@@ -58,11 +58,13 @@ body_class: home
     <div class="flow__copy">
       <p class="section-head__kicker">Ergonomic C#</p>
       <h2 id="code-title">Write a Worker in 20 lines of C#</h2>
-      <p>Decorate a <code>WorkerEntrypoint</code> with <code>[Worker]</code>, override the handlers you need, and run <code>npx wrangler dev</code>. SharpFlare generates the WebAssembly exports and Cloudflare <code>shim.mjs</code> automatically.</p>
+      <p>Add <code>#:sdk SharpFlare.Sdk@0.2.0</code>, decorate a <code>WorkerEntrypoint</code> with <code>[Worker]</code>, and run <code>npx wrangler dev</code>. No <code>.csproj</code> needed — SharpFlare generates the WebAssembly exports and Cloudflare <code>shim.mjs</code> automatically.</p>
       <a class="button button--ghost" href="{{ meta.base }}guide/getting-started/">Follow the quickstart</a>
     </div>
     <div class="flow__code">
-{% raw %}<pre data-lang="csharp" data-meta="title=&quot;src/Worker.cs&quot;"><code class="language-csharp">using SharpFlare;
+{% raw %}<pre data-lang="csharp" data-meta="title=&quot;Worker.cs&quot;"><code class="language-csharp">#:sdk SharpFlare.Sdk@0.2.0
+
+using SharpFlare;
 
 [Worker]
 public sealed class Worker : WorkerEntrypoint

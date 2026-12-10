@@ -3,21 +3,20 @@ title: Choosing a Runtime
 description: Compare SharpFlare's two AOT WebAssembly targets — net10.0-netwasm (NetWasm) and net12.0-wasi (.NET 12 NativeAOT WASI) — including reflection, NuGet libraries, SQLite, and Entity Framework Core.
 ---
 
-SharpFlare supports **two** ahead-of-time WebAssembly runtimes behind the exact same C# API (`[Worker]`, `[DurableObject]`, `CfRouter`, `CfEnv`, and all Cloudflare bindings). You can switch between them at any time by changing `<TargetFramework>` in your Worker `.csproj`:
+SharpFlare supports **two** ahead-of-time WebAssembly runtimes behind the exact same C# API (`[Worker]`, `[DurableObject]`, `CfRouter`, `CfEnv`, and all Cloudflare bindings). You can switch between them at any time with a single `#:property` directive at the top of your file-based `Worker.cs`:
 
-```xml title="MyWorker.csproj"
-<Project Sdk="SharpFlare.Sdk/0.2.0">
-  <PropertyGroup>
-    <!-- Option A (default): NetWasm -->
-    <TargetFramework>net10.0-netwasm</TargetFramework>
+```csharp title="Worker.cs"
+#:sdk SharpFlare.Sdk@0.2.0
 
-    <!-- Option B (experimental): Official .NET 12 NativeAOT WASI -->
-    <!-- <TargetFramework>net12.0-wasi</TargetFramework> -->
-  </PropertyGroup>
-</Project>
+// Option A (default): NetWasm (net10.0-netwasm) — no extra directive needed
+
+// Option B (experimental): Official .NET 12 NativeAOT WASI (build with `dotnet publish Worker.cs`):
+// #:property TargetFramework=net12.0-wasi
 ```
 
-No changes to your C# code or `wrangler.jsonc` are required; `SharpFlare.Sdk` automatically reconfigures compilation, generates the matching Wrangler `shim.mjs`, and cleans stale build artifacts when switching in either direction.
+*(If you use a traditional `.csproj`, switch `<TargetFramework>net10.0-netwasm</TargetFramework>` to `<TargetFramework>net12.0-wasi</TargetFramework>` instead.)*
+
+No changes to your C# code are required; `SharpFlare.Sdk` automatically reconfigures compilation, generates the matching Wrangler `shim.mjs`, and cleans stale build artifacts when switching in either direction. *(For file-based apps targeting `net12.0-wasi`, set `"command": "dotnet publish Worker.cs"` in `wrangler.jsonc` so NativeAOT WASI emits the bundle.)*
 
 ## Side-by-side comparison
 
@@ -57,7 +56,7 @@ Because `net10.0-netwasm` uses a custom `CoreLib`, third-party NuGet libraries o
 - **`Microsoft.Extensions.*`**: `DependencyInjection`, `Options`, `Configuration`, `Logging`, and `Caching.Memory`
 - **Validation, resilience & parsing**: `FluentValidation`, `Polly`, `Markdig`, `Parlot`, `YamlDotNet` (static AOT context), `MessagePack` / `Protobuf` (source-generated / AOT)
 - **Built-in native compression & cryptography**: `GZipStream`, `BrotliStream`, `ZLibStream`, `DeflateStream` (backed by `libz`, `libbrotli`, and `libzstd` in the WASI runtime pack), plus `SHA256`, `HMACSHA256`, `RandomNumberGenerator`, and `Guid.CreateVersion7()`
-- **Optional full ICU globalization**: defaults to `<InvariantGlobalization>true</InvariantGlobalization>` for ~2 MB binaries, or set `<InvariantGlobalization>false</InvariantGlobalization>` in your `.csproj` to link full `libicu` culture data when locale-specific collation/formatting is required
+- **Optional full ICU globalization**: defaults to `InvariantGlobalization=true` for ~2 MB binaries, or set `#:property InvariantGlobalization=false` (or `<InvariantGlobalization>false</InvariantGlobalization>` in a `.csproj`) to link full `libicu` culture data when locale-specific collation/formatting is required
 
 ### 3. Static C / C++ WebAssembly library linking (`wasi-sdk`)
 

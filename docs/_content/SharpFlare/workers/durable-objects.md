@@ -7,7 +7,9 @@ Durable Objects provide strongly consistent, stateful actors on Cloudflare's edg
 
 ## C# implementation
 
-```csharp title="src/Worker.cs"
+```csharp title="Worker.cs"
+#:sdk SharpFlare.Sdk@0.2.0
+
 using System.Text.Json.Serialization;
 using SharpFlare;
 
@@ -77,8 +79,8 @@ public sealed class Worker : WorkerEntrypoint
   "main": "build/worker/shim.mjs",
   "compatibility_date": "2026-01-01",
   "build": {
-    "command": "dotnet build DurableObjectWorker.csproj",
-    "watch_dir": ["src", "DurableObjectWorker.csproj"]
+    "command": "dotnet build Worker.cs",
+    "watch_dir": ["Worker.cs"]
   },
   "durable_objects": {
     "bindings": [

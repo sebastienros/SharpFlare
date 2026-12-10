@@ -57,9 +57,9 @@
           OverwriteReadOnlyFiles="true" />
 
     <ItemGroup>
-      <_StagedCsprojFiles Include="$(_StagedTemplatesDir)**\*.csproj" />
+      <_StagedVersionFiles Include="$(_StagedTemplatesDir)**\*.cs;$(_StagedTemplatesDir)**\*.csproj" />
     </ItemGroup>
-    <_StampTemplateVersionTask Files="@(_StagedCsprojFiles)" SdkVersion="$(PackageVersion)" />
+    <_StampTemplateVersionTask Files="@(_StagedVersionFiles)" SdkVersion="$(PackageVersion)" />
 
     <ItemGroup>
       <Content Remove="@(Content)" />

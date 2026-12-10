@@ -25,7 +25,7 @@ string? optionalFlag = env.TryGetVar("FEATURE_FLAG");  // Returns null if missin
 
 ## Encrypted secrets
 
-Upload secrets with `npx wrangler secret put API_SECRET` (or place them in `.dev.vars` locally):
+Upload secrets with `npx wrangler secret put API_SECRET` or `npx cf workers secrets update API_SECRET --worker <WORKER_NAME>` (or place them in `.dev.vars` locally):
 
 ```csharp
 string apiSecret = env.GetSecret("API_SECRET");

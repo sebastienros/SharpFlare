@@ -27,7 +27,7 @@ Add a standard `net10.0` test project alongside your Worker project (or referenc
 </Project>
 ```
 
-> **Tip:** If your Worker `.csproj` uses `<Project Sdk="SharpFlare.Sdk/...">` (which defaults to `net10.0-netwasm`), set `<TargetFrameworks>net10.0;net10.0-netwasm</TargetFrameworks>` or place your Worker classes in a multi-targeted library so desktop test projects can reference them directly. Note that `SharpFlare.Sdk` only emits the `build/worker/` JS/Wasm bundle when building for `net10.0-netwasm`, leaving normal `net10.0` desktop builds unaffected.
+> **Tip:** File-based Workers (`Worker.cs`) can be converted to a `.csproj` with `dotnet project convert Worker.cs` (or keep shared handlers in a multi-targeted library with `<TargetFrameworks>net10.0;net10.0-netwasm</TargetFrameworks>` referenced via `#:project` in `Worker.cs`) so desktop test projects can reference them directly. Note that `SharpFlare.Sdk` only emits the `build/worker/` JS/Wasm bundle when building for `net10.0-netwasm` (or `net12.0-wasi`), leaving normal `net10.0` desktop builds unaffected.
 
 ## Testing an HTTP Worker (`TestCfRequest` & `FakeCfEnv`)
 

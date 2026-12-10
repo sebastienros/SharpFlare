@@ -25,13 +25,20 @@ For CI/CD (GitHub Actions, etc.), create a scoped Cloudflare API Token (`CLOUDFL
 
 ## 2. Provision bindings
 
-Create any KV namespaces, R2 buckets, D1 databases, or Queues referenced in your `wrangler.jsonc`:
+Create any KV namespaces, R2 buckets, D1 databases, or Queues referenced in your `wrangler.jsonc`. You can use either Wrangler or Cloudflare's unified **`cf`** CLI for account and resource management:
 
 ```bash
+# Using Wrangler:
 npx wrangler kv namespace create APP_KV
 npx wrangler r2 bucket create my-bucket
 npx wrangler d1 create my-database
 npx wrangler queues create my-jobs
+
+# Or using the Cloudflare CLI (cf) — sign in with `npx cf auth login` or set CLOUDFLARE_API_TOKEN:
+npx cf kv namespaces create --title APP_KV
+npx cf r2 buckets create --name my-bucket
+npx cf d1 create --name my-database
+npx cf queues create --queue-name my-jobs
 ```
 
 Copy the returned IDs into `wrangler.jsonc`.
@@ -40,6 +47,8 @@ Copy the returned IDs into `wrangler.jsonc`.
 
 ```bash
 npx wrangler secret put API_SECRET
+# Or with cf:
+npx cf workers secrets update API_SECRET --worker my-sharpflare-worker
 ```
 
 ## 4. Deploy
@@ -47,10 +56,14 @@ npx wrangler secret put API_SECRET
 ```bash
 npx wrangler deploy
 # or via MSBuild:
-dotnet build -t:WranglerDeploy
+dotnet build Worker.cs -t:WranglerDeploy
 ```
 
-Wrangler runs `dotnet build <Project>.csproj` with `WRANGLER_COMMAND=deploy`, which `SharpFlare.Sdk` automatically compiles in `Release` mode (running `wasm-opt -Oz`), bundles `build/worker/shim.mjs` and `<AssemblyName>.wasm`, and uploads the Worker to Cloudflare's global network. During `wrangler dev`, `SharpFlare.Sdk` defaults to `Debug` for faster iteration.
+Wrangler runs `dotnet build Worker.cs` (or `dotnet build <Project>.csproj`) with `WRANGLER_COMMAND=deploy`, which `SharpFlare.Sdk` automatically compiles in `Release` mode (running `wasm-opt -Oz`), bundles `build/worker/shim.mjs` and `<AssemblyName>.wasm`, and uploads the Worker to Cloudflare's global network. During `wrangler dev`, `SharpFlare.Sdk` defaults to `Debug` for faster iteration.
+
+:::note[Why Wrangler for `dev` and `deploy`?]
+Cloudflare's unified `cf` CLI works great alongside `wrangler.jsonc` for account and resource management (`cf kv`, `cf r2`, `cf d1`, `cf queues`, `cf workers secrets`, `cf observability tail`). For local development and deployment (`cf dev` / `cf deploy`), `cf` currently delegates non-Vite custom-build Wasm Workers back to a local `wrangler` package in each Worker's `node_modules` alongside `cloudflare.config.ts` and an experimental `wrangler.config.ts`. SharpFlare keeps `wrangler.jsonc` and `npx wrangler dev`/`deploy` so your Workers need zero `package.json`, zero `node_modules`, and continue to support compile-time `env.Typed()` binding generation.
+:::
 
 ## Dry-run bundle inspection
 

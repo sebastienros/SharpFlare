@@ -38,22 +38,15 @@ dotnet new sharpflare-http -n MyEdgeApi
 cd MyEdgeApi
 ```
 
-Inspect `MyEdgeApi.csproj`:
+Each template creates a **.NET 10 file-based application** with just two files — `Worker.cs` and `wrangler.jsonc` — and **no `.csproj` required**.
 
-```xml title="MyEdgeApi.csproj"
-<Project Sdk="SharpFlare.Sdk/0.2.0">
-  <PropertyGroup>
-    <!-- Switch to net12.0-wasi on a daily .NET 12 SDK to use official .NET NativeAOT WASI instead of NetWasm -->
-    <TargetFramework>net10.0-netwasm</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
-  </PropertyGroup>
-</Project>
-```
+Inspect `Worker.cs`:
 
-And `src/Worker.cs`:
+```csharp title="Worker.cs"
+#:sdk SharpFlare.Sdk@0.2.0
+// Switch to .NET 12 NativeAOT WASI (requires a daily .NET 12 SDK):
+// #:property TargetFramework=net12.0-wasi
 
-```csharp title="src/Worker.cs"
 using System.Text.Json.Serialization;
 using SharpFlare;
 
@@ -87,13 +80,15 @@ public sealed class Worker : WorkerEntrypoint
 
 > **Tip:** `SharpFlare.SourceGenerator` also reads your `wrangler.jsonc` / `wrangler.json` automatically and generates `env.Typed()` (`CfTypedEnv`) and `WranglerBindings` constants so you can write `ctx.Env.Typed().ENVIRONMENT` with compile-time checking.
 
+Need additional `.cs` files? Include them with `#:include Helpers.cs` (or `#:include src/**/*.cs`). If you ever want a traditional `.csproj` (for example, to add the Worker to a solution or multi-target `net10.0` for desktop unit tests), run `dotnet project convert Worker.cs`.
+
 ## Build and run locally
 
-Run `npx wrangler dev` (which invokes `dotnet build` automatically in fast `Debug` mode and watches `src/` for changes, whereas `wrangler deploy` automatically builds in optimized `Release` mode), or use the MSBuild target directly:
+Run `npx wrangler dev` (which invokes `dotnet build Worker.cs` automatically in fast `Debug` mode and watches `Worker.cs` for changes, whereas `wrangler deploy` automatically builds in optimized `Release` mode), or use the MSBuild target directly:
 
 ```bash
 npx wrangler dev
-# or: dotnet build -t:WranglerDev
+# or: dotnet build Worker.cs -t:WranglerDev
 ```
 
 Test it in another terminal:

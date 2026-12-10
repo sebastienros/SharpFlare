@@ -98,19 +98,26 @@ verify_template() {
   echo "==> Scaffolding $short_name -> $project_name (expected slug: $expected_slug)"
   dotnet new "$short_name" -n "$project_name" -o "$project_dir" --debug:custom-hive "$HIVE_DIR"
 
-  if [[ ! -f "$project_dir/src/Worker.cs" ]]; then
-    echo "Error: expected '$project_dir/src/Worker.cs' to exist" >&2
+  if [[ ! -f "$project_dir/Worker.cs" ]]; then
+    echo "Error: expected '$project_dir/Worker.cs' to exist" >&2
     exit 1
   fi
-  if [[ -f "$project_dir/Worker.cs" ]]; then
-    echo "Error: unexpected root '$project_dir/Worker.cs' exists" >&2
+  if [[ -f "$project_dir/src/Worker.cs" ]]; then
+    echo "Error: unexpected '$project_dir/src/Worker.cs' exists" >&2
+    exit 1
+  fi
+  shopt -s nullglob
+  local unexpected_csprojs=("$project_dir/"*.csproj)
+  shopt -u nullglob
+  if [[ ${#unexpected_csprojs[@]} -gt 0 ]]; then
+    echo "Error: unexpected .csproj file(s) found in file-based template '$project_dir': ${unexpected_csprojs[*]}" >&2
     exit 1
   fi
 
-  local csproj_path="$project_dir/$project_name.csproj"
-  if ! grep -Fq "Sdk=\"SharpFlare.Sdk/$EXPECTED_VERSION\"" "$csproj_path"; then
-    echo "Error: expected SDK version '$EXPECTED_VERSION' in '$csproj_path':" >&2
-    cat "$csproj_path" >&2
+  local worker_path="$project_dir/Worker.cs"
+  if ! grep -Fq "#:sdk SharpFlare.Sdk@$EXPECTED_VERSION" "$worker_path"; then
+    echo "Error: expected '#:sdk SharpFlare.Sdk@$EXPECTED_VERSION' in '$worker_path':" >&2
+    cat "$worker_path" >&2
     exit 1
   fi
 
@@ -120,22 +127,48 @@ verify_template() {
     cat "$wrangler_path" >&2
     exit 1
   fi
+  if ! grep -Fq "\"command\": \"dotnet build Worker.cs\"" "$wrangler_path"; then
+    echo "Error: expected '\"command\": \"dotnet build Worker.cs\"' in '$wrangler_path':" >&2
+    cat "$wrangler_path" >&2
+    exit 1
+  fi
 
   case "$build_mode" in
     release)
       echo "==> Building $project_name (-c Release)"
-      dotnet build "$csproj_path" -c Release -nr:false
-      [[ -d "$project_dir/bin/Release" ]] || { echo "Error: expected Release output directory for $project_name" >&2; exit 1; }
+      local build_log
+      build_log="$(dotnet build "$worker_path" -c Release)"
+      echo "$build_log"
+      if ! grep -Fq "wasm-opt -Oz" <<< "$build_log"; then
+        echo "Error: expected Release build to run wasm-opt -Oz for $project_name" >&2
+        exit 1
+      fi
       ;;
     wrangler-deploy)
       echo "==> Building $project_name (WRANGLER_COMMAND=deploy auto-Release)"
-      WRANGLER_COMMAND=deploy dotnet build "$csproj_path" -nr:false
-      [[ -d "$project_dir/bin/Release" ]] || { echo "Error: expected WRANGLER_COMMAND=deploy to auto-select Release for $project_name" >&2; exit 1; }
+      local resolved_cfg
+      resolved_cfg="$(WRANGLER_COMMAND=deploy dotnet build "$worker_path" -getProperty:Configuration | tr -d '\r\n')"
+      if [[ "$resolved_cfg" != "Release" ]]; then
+        echo "Error: expected WRANGLER_COMMAND=deploy to resolve Configuration=Release, got '$resolved_cfg'" >&2
+        exit 1
+      fi
+      local deploy_log
+      deploy_log="$(WRANGLER_COMMAND=deploy dotnet build "$worker_path")"
+      echo "$deploy_log"
+      if ! grep -Fq "wasm-opt -Oz" <<< "$deploy_log"; then
+        echo "Error: expected WRANGLER_COMMAND=deploy build to run wasm-opt -Oz for $project_name" >&2
+        exit 1
+      fi
       ;;
     debug)
       echo "==> Building $project_name (default Debug for wrangler dev)"
-      dotnet build "$csproj_path" -nr:false
-      [[ -d "$project_dir/bin/Debug" ]] || { echo "Error: expected Debug output directory for $project_name" >&2; exit 1; }
+      local resolved_cfg
+      resolved_cfg="$(dotnet build "$worker_path" -getProperty:Configuration | tr -d '\r\n')"
+      if [[ "$resolved_cfg" != "Debug" ]]; then
+        echo "Error: expected default build to resolve Configuration=Debug, got '$resolved_cfg'" >&2
+        exit 1
+      fi
+      dotnet build "$worker_path"
       ;;
     *)
       echo "Error: unknown build mode '$build_mode'" >&2
@@ -166,9 +199,9 @@ verify_template "sharpflare-queue" "VerifyQueueWorker" "verify-queue-worker" "de
 
 SDK_MAJOR="$(dotnet --version | cut -d. -f1)"
 if [[ "$SDK_MAJOR" -ge 12 ]]; then
-  echo "==> Verifying <TargetFramework>net12.0-wasi</TargetFramework> switch on VerifyHttpApi"
-  sed -i 's|<TargetFramework>net10.0-netwasm</TargetFramework>|<TargetFramework>net12.0-wasi</TargetFramework>|' "$WORKSPACE_DIR/VerifyHttpApi/VerifyHttpApi.csproj"
-  dotnet build "$WORKSPACE_DIR/VerifyHttpApi/VerifyHttpApi.csproj" -c Release -nr:false
+  echo "==> Verifying #:property TargetFramework=net12.0-wasi switch on VerifyHttpApi"
+  sed -i 's|^// #:property TargetFramework=net12.0-wasi|#:property TargetFramework=net12.0-wasi|' "$WORKSPACE_DIR/VerifyHttpApi/Worker.cs"
+  dotnet publish "$WORKSPACE_DIR/VerifyHttpApi/Worker.cs" -c Release
   if [[ ! -f "$WORKSPACE_DIR/VerifyHttpApi/build/worker/sharpflare-wasi-runtime.mjs" ]]; then
     echo "Error: missing sharpflare-wasi-runtime.mjs after switching VerifyHttpApi to net12.0-wasi" >&2
     exit 1

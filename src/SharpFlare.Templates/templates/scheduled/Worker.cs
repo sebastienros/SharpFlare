@@ -1,3 +1,7 @@
+#:sdk SharpFlare.Sdk@__SHARPFLARE_VERSION__
+// Switch to .NET 12 NativeAOT WASI (requires a daily .NET 12 SDK):
+// #:property TargetFramework=net12.0-wasi
+
 using SharpFlare;
 
 namespace SharpFlareScheduledWorker;

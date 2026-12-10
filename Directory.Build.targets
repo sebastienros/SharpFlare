@@ -1,0 +1,14 @@
+<Project>
+  <!-- NetWasm.Sdk sets SetTargetFramework="TargetFramework=netstandard2.0" on Analyzer
+       ProjectReferences, which creates a second MSBuild project instance distinct from
+       the solution/test build of single-targeted SharpFlare.SourceGenerator.csproj and
+       causes parallel CS2012 file collisions. Strip TargetFramework instead so all
+       references share a single build instance. -->
+  <ItemGroup Condition="'$(NetWasmGuestFramework)' == 'true'">
+    <ProjectReference Update="@(ProjectReference)">
+      <GlobalPropertiesToRemove Condition="'%(OutputItemType)' == 'Analyzer' AND '%(SetTargetFramework)' == 'TargetFramework=netstandard2.0'">%(ProjectReference.GlobalPropertiesToRemove);TargetFramework</GlobalPropertiesToRemove>
+      <SkipGetTargetFrameworkProperties Condition="'%(OutputItemType)' == 'Analyzer' AND '%(SetTargetFramework)' == 'TargetFramework=netstandard2.0'">true</SkipGetTargetFrameworkProperties>
+      <SetTargetFramework Condition="'%(OutputItemType)' == 'Analyzer' AND '%(SetTargetFramework)' == 'TargetFramework=netstandard2.0'" />
+    </ProjectReference>
+  </ItemGroup>
+</Project>

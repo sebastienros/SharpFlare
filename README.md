@@ -56,13 +56,19 @@ SharpFlare compiles your C# Workers ahead-of-time into tiny, standalone WebAssem
 - [.NET 10 SDK (10.0.3xx+ or .NET 11)](https://dotnet.microsoft.com/download)
 - [Node.js 20+](https://nodejs.org/) (for running Cloudflare `wrangler`)
 
-### 1. Build & Pack Locally (from this repo)
+### 1. Build Locally (from this repo)
+
+```bash
+dotnet build
+```
+
+To pack the three NuGet packages (`SharpFlare`, `SharpFlare.Sdk`, and `SharpFlare.Templates`):
 
 ```bash
 ./scripts/pack.sh
 ```
 
-This creates three NuGet packages in `artifacts/packages/`:
+This creates three NuGet packages in each project's `bin/Release/` directory:
 - `SharpFlare` — core C# runtime library + bundled Roslyn source generator
 - `SharpFlare.Sdk` — custom MSBuild SDK for building and bundling Cloudflare Workers
 - `SharpFlare.Templates` — `dotnet new` project templates
@@ -70,7 +76,7 @@ This creates three NuGet packages in `artifacts/packages/`:
 ### 2. Create a Worker from Templates
 
 ```bash
-dotnet new install ./artifacts/packages/SharpFlare.Templates.0.1.0-preview.1.nupkg
+dotnet new install ./src/SharpFlare.Templates/bin/Release/SharpFlare.Templates.0.1.0-preview.1.nupkg
 
 dotnet new sharpflare-http -n MyApiWorker
 # Also available: sharpflare-scheduled, sharpflare-durable, sharpflare-queue
@@ -153,7 +159,6 @@ dotnet test tests/SharpFlare.Tests/SharpFlare.Tests.csproj -c Release
 Run the end-to-end integration test suite across all 6 sample architectures live inside Cloudflare's `workerd` runtime via Wrangler (no Cloudflare account required):
 
 ```bash
-./scripts/pack.sh
 dotnet build SharpFlare.slnx -c Release
 node tests/run-integration-tests.mjs
 ```

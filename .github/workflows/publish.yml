@@ -73,41 +73,29 @@ jobs:
       shell: bash
       run: |
         set -euo pipefail
-        mkdir -p artifacts/packages
         dotnet test tests/SharpFlare.Tests/SharpFlare.Tests.csproj -c Release
 
     - name: Pack release packages
       shell: bash
       run: |
         set -euo pipefail
-        mkdir -p artifacts/packages
+        mkdir -p "${{ runner.temp }}/packages"
         VERSION="${{ steps.release.outputs.version }}"
-        dotnet pack src/SharpFlare/SharpFlare.csproj -c Release -o artifacts/packages -p:Version="$VERSION" -p:ContinuousIntegrationBuild=True
-        dotnet pack src/SharpFlare.Sdk/SharpFlare.Sdk.csproj -c Release -o artifacts/packages -p:Version="$VERSION" -p:ContinuousIntegrationBuild=True
-        dotnet pack src/SharpFlare.Templates/SharpFlare.Templates.csproj -c Release -o artifacts/packages -p:Version="$VERSION" -p:ContinuousIntegrationBuild=True
+        dotnet pack src/SharpFlare/SharpFlare.csproj -c Release -o "${{ runner.temp }}/packages" -p:Version="$VERSION" -p:ContinuousIntegrationBuild=True
+        dotnet pack src/SharpFlare.Sdk/SharpFlare.Sdk.csproj -c Release -o "${{ runner.temp }}/packages" -p:Version="$VERSION" -p:ContinuousIntegrationBuild=True
+        dotnet pack src/SharpFlare.Templates/SharpFlare.Templates.csproj -c Release -o "${{ runner.temp }}/packages" -p:Version="$VERSION" -p:ContinuousIntegrationBuild=True
 
-    - name: Smoke-test release packages in workerd
+    - name: Smoke-test solution in workerd
       shell: bash
       run: |
         set -euo pipefail
-        VERSION="${{ steps.release.outputs.version }}"
-        node -e "const fs=require('fs'); const g=JSON.parse(fs.readFileSync('global.json','utf8')); g['msbuild-sdks']['SharpFlare.Sdk']='$VERSION'; fs.writeFileSync('global.json', JSON.stringify(g, null, 2));"
-        for proj in \
-          samples/HelloWorker/HelloWorker.csproj \
-          samples/ScheduledWorker/ScheduledWorker.csproj \
-          samples/StorageWorker/StorageWorker.csproj \
-          samples/DurableObjectWorker/DurableObjectWorker.csproj \
-          samples/QueueWorker/QueueWorker.csproj \
-          samples/ServiceBindingsWorker/BackendWorker/BackendWorker.csproj \
-          samples/ServiceBindingsWorker/FrontendWorker/FrontendWorker.csproj; do
-          dotnet build "$proj" -c Release -nr:false
-        done
+        dotnet build SharpFlare.slnx -c Release -nr:false
         node tests/run-integration-tests.mjs
 
     - name: Attest NuGet packages
       uses: actions/attest-build-provenance@v3
       with:
-        subject-path: artifacts/packages/*.nupkg
+        subject-path: ${{ runner.temp }}/packages/*.nupkg
 
     - name: NuGet login
       id: nuget-login
@@ -121,6 +109,6 @@ jobs:
         NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
       run: |
         set -euo pipefail
-        for package in artifacts/packages/*.nupkg; do
+        for package in "${{ runner.temp }}/packages"/*.nupkg; do
           dotnet nuget push "$package" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
         done

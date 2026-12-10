@@ -1,5 +1,9 @@
-<Project Sdk="SharpFlare.Sdk">
+<Project>
+  <Import Project="..\..\src\SharpFlare.Sdk\Sdk\Sdk.props" />
+
   <PropertyGroup>
     <TargetFramework>net10.0-netwasm</TargetFramework>
   </PropertyGroup>
+
+  <Import Project="..\..\src\SharpFlare.Sdk\Sdk\Sdk.targets" />
 </Project>

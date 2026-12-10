@@ -1,18 +1,38 @@
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
-  <ItemGroup Condition="'$(SharpFlareDisableImplicitReference)' != 'true'">
+  <ItemGroup Condition="'$(SharpFlareDisableImplicitReference)' != 'true' AND !Exists('$(SharpFlareSdkRoot)/SharpFlare.Sdk.csproj')">
     <PackageReference Include="SharpFlare" Version="$(SharpFlareSdkVersion)" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(SharpFlareDisableImplicitReference)' != 'true' AND Exists('$(SharpFlareSdkRoot)/SharpFlare.Sdk.csproj')">
+    <ProjectReference Include="$([System.IO.Path]::GetFullPath('$(SharpFlareSdkRoot)/../SharpFlare/SharpFlare.csproj'))" />
+    <ProjectReference Include="$([System.IO.Path]::GetFullPath('$(SharpFlareSdkRoot)/../SharpFlare.SourceGenerator/SharpFlare.SourceGenerator.csproj'))"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false" />
+    <ProjectReference Include="$([System.IO.Path]::GetFullPath('$(SharpFlareSdkRoot)/SharpFlare.Sdk.csproj'))"
+                      ReferenceOutputAssembly="false"
+                      Private="false"
+                      PrivateAssets="all"
+                      ExcludeAssets="all"
+                      SkipGetTargetFrameworkProperties="true"
+                      GlobalPropertiesToRemove="TargetFramework" />
   </ItemGroup>
 
   <Import Project="Sdk.targets" Sdk="NetWasm.Sdk" />
 
   <PropertyGroup>
-    <_SharpFlareTasksAssembly Condition="Exists('$(SharpFlareSdkRoot)/tasks/netstandard2.0/SharpFlare.Sdk.Tasks.dll')">$(SharpFlareSdkRoot)/tasks/netstandard2.0/SharpFlare.Sdk.Tasks.dll</_SharpFlareTasksAssembly>
+    <_SharpFlareTasksAssembly Condition="'$(_SharpFlareTasksAssembly)' == '' AND Exists('$(SharpFlareSdkRoot)/tasks/netstandard2.0/SharpFlare.Sdk.Tasks.dll')">$(SharpFlareSdkRoot)/tasks/netstandard2.0/SharpFlare.Sdk.Tasks.dll</_SharpFlareTasksAssembly>
+    <_SharpFlareTasksAssembly Condition="'$(_SharpFlareTasksAssembly)' == '' AND Exists('$(SharpFlareSdkRoot)/SharpFlare.Sdk.csproj')">$([System.IO.Path]::Combine('$(SharpFlareSdkRoot)', 'bin', '$(Configuration)', 'netstandard2.0', 'SharpFlare.Sdk.Tasks.dll'))</_SharpFlareTasksAssembly>
     <_SharpFlareHostScriptPath>$([System.IO.Path]::Combine('$(SharpFlareSdkRoot)', 'runtime', 'sharpflare-host.mjs'))</_SharpFlareHostScriptPath>
   </PropertyGroup>
 
   <UsingTask TaskName="SharpFlare.Sdk.Tasks.GenerateSharpFlareWorkerTask"
              AssemblyFile="$(_SharpFlareTasksAssembly)"
-             Condition="'$(_SharpFlareTasksAssembly)' != ''" />
+             Condition="'$(_SharpFlareTasksAssembly)' != '' AND !Exists('$(SharpFlareSdkRoot)/SharpFlare.Sdk.csproj')" />
+
+  <UsingTask TaskName="SharpFlare.Sdk.Tasks.GenerateSharpFlareWorkerTask"
+             AssemblyFile="$(_SharpFlareTasksAssembly)"
+             TaskFactory="TaskHostFactory"
+             Condition="'$(_SharpFlareTasksAssembly)' != '' AND Exists('$(SharpFlareSdkRoot)/SharpFlare.Sdk.csproj')" />
 
   <Target Name="SharpFlareBuildWorker"
           AfterTargets="Build;Publish"

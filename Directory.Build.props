@@ -16,6 +16,5 @@
     <LangVersion>latest</LangVersion>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <SharpFlareNetWasmSdkVersion>0.16.0</SharpFlareNetWasmSdkVersion>
-    <RestoreAdditionalProjectSources>$(RestoreAdditionalProjectSources);$(MSBuildThisFileDirectory)artifacts/packages</RestoreAdditionalProjectSources>
   </PropertyGroup>
 </Project>

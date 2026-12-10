@@ -60,40 +60,29 @@ jobs:
       shell: bash
       run: |
         set -euo pipefail
-        mkdir -p artifacts/packages
         dotnet test tests/SharpFlare.Tests/SharpFlare.Tests.csproj -c Release
+
+    - name: Build solution
+      shell: bash
+      run: |
+        set -euo pipefail
+        dotnet build SharpFlare.slnx -c Release -nr:false
 
     - name: Pack SharpFlare packages
       shell: bash
       run: |
         set -euo pipefail
-        mkdir -p artifacts/packages
-        dotnet pack src/SharpFlare/SharpFlare.csproj -c Release -o artifacts/packages -p:ContinuousIntegrationBuild=True
-        dotnet pack src/SharpFlare.Sdk/SharpFlare.Sdk.csproj -c Release -o artifacts/packages -p:ContinuousIntegrationBuild=True
-        dotnet pack src/SharpFlare.Templates/SharpFlare.Templates.csproj -c Release -o artifacts/packages -p:ContinuousIntegrationBuild=True
-
-    - name: Build all sample Workers
-      shell: bash
-      run: |
-        set -euo pipefail
-        for proj in \
-          samples/HelloWorker/HelloWorker.csproj \
-          samples/ScheduledWorker/ScheduledWorker.csproj \
-          samples/StorageWorker/StorageWorker.csproj \
-          samples/DurableObjectWorker/DurableObjectWorker.csproj \
-          samples/QueueWorker/QueueWorker.csproj \
-          samples/ServiceBindingsWorker/BackendWorker/BackendWorker.csproj \
-          samples/ServiceBindingsWorker/FrontendWorker/FrontendWorker.csproj; do
-          echo "=== Building $proj ==="
-          dotnet build "$proj" -c Release -nr:false
-        done
+        mkdir -p "${{ runner.temp }}/packages"
+        dotnet pack src/SharpFlare/SharpFlare.csproj -c Release -o "${{ runner.temp }}/packages" -p:ContinuousIntegrationBuild=True
+        dotnet pack src/SharpFlare.Sdk/SharpFlare.Sdk.csproj -c Release -o "${{ runner.temp }}/packages" -p:ContinuousIntegrationBuild=True
+        dotnet pack src/SharpFlare.Templates/SharpFlare.Templates.csproj -c Release -o "${{ runner.temp }}/packages" -p:ContinuousIntegrationBuild=True
 
     - name: Verify dotnet new templates
       if: matrix.os == 'ubuntu-latest'
       shell: bash
       run: |
         set -euo pipefail
-        dotnet new install artifacts/packages/SharpFlare.Templates.*.nupkg --force
+        dotnet new install "${{ runner.temp }}/packages"/SharpFlare.Templates.*.nupkg --force
         for tpl in sharpflare-http sharpflare-scheduled sharpflare-durable sharpflare-queue; do
           dotnet new "$tpl" -n "Test_${tpl//-/_}" -o "/tmp/tpl-$tpl"
         done
@@ -119,10 +108,10 @@ jobs:
       shell: bash
       run: |
         set -euo pipefail
-        mkdir -p artifacts/feedz
-        dotnet pack src/SharpFlare/SharpFlare.csproj -c Release -o artifacts/feedz -p:VersionSuffix=preview.${{ github.run_number }} -p:ContinuousIntegrationBuild=True
-        dotnet pack src/SharpFlare.Sdk/SharpFlare.Sdk.csproj -c Release -o artifacts/feedz -p:VersionSuffix=preview.${{ github.run_number }} -p:ContinuousIntegrationBuild=True
-        dotnet pack src/SharpFlare.Templates/SharpFlare.Templates.csproj -c Release -o artifacts/feedz -p:VersionSuffix=preview.${{ github.run_number }} -p:ContinuousIntegrationBuild=True
+        mkdir -p "${{ runner.temp }}/feedz"
+        dotnet pack src/SharpFlare/SharpFlare.csproj -c Release -o "${{ runner.temp }}/feedz" -p:VersionSuffix=preview.${{ github.run_number }} -p:ContinuousIntegrationBuild=True
+        dotnet pack src/SharpFlare.Sdk/SharpFlare.Sdk.csproj -c Release -o "${{ runner.temp }}/feedz" -p:VersionSuffix=preview.${{ github.run_number }} -p:ContinuousIntegrationBuild=True
+        dotnet pack src/SharpFlare.Templates/SharpFlare.Templates.csproj -c Release -o "${{ runner.temp }}/feedz" -p:VersionSuffix=preview.${{ github.run_number }} -p:ContinuousIntegrationBuild=True
 
     - name: Push preview packages to Feedz
       if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && matrix.os == 'ubuntu-latest'
@@ -135,6 +124,6 @@ jobs:
           echo "Feedz publishing skipped: FEEDZ_IO_API_KEY is not configured."
           exit 0
         fi
-        for package in artifacts/feedz/*.nupkg; do
+        for package in "${{ runner.temp }}/feedz"/*.nupkg; do
           dotnet nuget push "$package" --api-key "$FEEDZ_IO_API_KEY" --source https://f.feedz.io/sebastienros/sharpflare/nuget/index.json --skip-duplicate
         done

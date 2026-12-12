@@ -25,10 +25,11 @@ No changes to your C# code are required; `SharpFlare.Sdk` automatically reconfig
 | **Required .NET SDK** | **.NET 10 GA** (`10.0.3xx+` or .NET 11) | **Daily .NET 12 SDK** (pre-alpha) + `dotnet12` NuGet feed |
 | **AOT compiler & linker** | NetWasm (`nwc`) + Binaryen `wasm-opt -Oz` | Official Microsoft `ILCompiler` (`ilc`) + `wasi-sdk` (`clang -O2`) |
 | **Core library (BCL)** | Custom trimmed `NetWasm.CoreLib` | Official upstream `dotnet/runtime` `System.Private.CoreLib` |
-| **Bundle size (JSON API Worker)** | **~306 KB gzipped** (~865 KB raw Wasm + 48 KB gzip JS) | **~750 KB gzipped** (~2.05 MB raw Wasm + **8.7 KB** gzip JS) |
-| **Bundle size (minimal Worker, no JSON)** | **~65 KB gzipped** (~141–165 KB raw Wasm) | ~550 KB gzipped (~1.5 MB raw Wasm) |
+| **Bundle size (JSON API Worker)** | **305.4 KB gzipped** (864.7 KB raw / 257.3 KB gzip Wasm + 48.1 KB gzip JS) | **730.9 KB gzipped** (2,055.4 KB raw / 722.3 KB gzip Wasm + **8.7 KB** gzip JS) |
+| **Bundle size (minimal Worker, no JSON)** | **95.4 KB gzipped** (149.8 KB raw / 53.9 KB gzip Wasm + 41.5 KB gzip JS) | **328.3 KB gzipped** (885.1 KB raw / 319.6 KB gzip Wasm + **8.7 KB** gzip JS) |
+| **Cold 1st request (p50) / 100k Sieve** | **25.3 ms** · **1,484 req/s** (`0.113 ms` CPU, **4.1× TS**) | **30.0 ms** · **1,114 req/s** (`0.177 ms` CPU, **3.1× TS**) |
 | **Isolate linear memory** | ~6–8 MB | **~13.6–13.9 MB** (1 MB stack + 4 MB GC segment) |
-| **Release AOT build time** | ~60–86 s (`wasm-opt -Oz` convergence) | **~15 s** (~1.7 s incremental) |
+| **Release AOT build time** | ~10–29 s (`wasm-opt -Oz` convergence) | **~11–15 s** (~1.7 s incremental) |
 | **Runtime reflection (`System.Reflection`)** | Stripped / unsupported | **Full NativeAOT reflection** (everything valid under `PublishAot=true`) |
 | **LINQ Expression trees (`Expression.Compile`)** | Unsupported | **Supported via built-in expression interpreter** (when members aren't trimmed) |
 | **Roslyn AOT / trimming analyzers** | Closed-world compiler errors | Standard first-party **`IL2xxx` / `IL3xxx`** NativeAOT diagnostics |
@@ -111,9 +112,9 @@ Switching to `net12.0-wasi` lifts NetWasm's managed runtime constraints, but you
 - **No JIT / `System.Reflection.Emit`**: WebAssembly disallows generating executable machine/Wasm code on the fly without compiling a new module.
 - **Single-threaded isolate**: `wasm32` runs on a single thread (`Thread.Start` / `Parallel.For` OS threads are unavailable); use `async` / `await` (`Task`) concurrency.
 - **No POSIX filesystem or BSD sockets**: `File.ReadAllText` and `System.Net.Sockets.Socket` cannot access host files or raw OS sockets; use `CfKvNamespace`, `CfR2Bucket`, `CfD1Database`, `State.Storage`, `CfFetch` / `CfFetch.CreateHttpClient()`, `CfSocket` (`cloudflare:sockets`), and `CfHyperdrive`.
-- **128 MB isolate RAM limit & 3 MB / 10 MB gzipped upload limit**: `net12.0-wasi` sits comfortably inside both (~13.9 MB linear memory heap; ~750 KB gzipped upload).
+- **128 MB isolate RAM limit & 3 MB / 10 MB gzipped upload limit**: `net12.0-wasi` sits comfortably inside both (~13.9 MB linear memory heap; 730.9 KB gzipped upload).
 
 ## When to pick each target
 
-- **Choose `net10.0-netwasm` (default)** when you want the **smallest possible bundles** (~65–306 KB gzipped), fastest cold starts, and want to build on the stable **.NET 10 GA SDK** today with clean, source-generated C# Worker code.
-- **Choose `net12.0-wasi`** when you want **full .NET NativeAOT compatibility** (reflection, `Expression.Compile()` interpretation, existing NuGet libraries, `System.Data.Common`, static C `.a` linking), **faster LLVM CPU compute**, **~5× faster Release build times**, or an **exclusively MIT / Apache-2.0 open-source toolchain**.
+- **Choose `net10.0-netwasm` (default)** when you want the **smallest possible bundles** (95.4–305.4 KB gzipped upload; 149.8–864.7 KB raw `.wasm`), fastest cold starts (`25.3 ms` p50) and peak throughput (`1,484 req/s` on 100k Sieve), and want to build on the stable **.NET 10 GA SDK** today with clean, source-generated C# Worker code.
+- **Choose `net12.0-wasi`** when you want **full .NET NativeAOT compatibility** (reflection, `Expression.Compile()` interpretation, existing NuGet libraries, `System.Data.Common`, static C `.a` linking), **Rust-class NativeAOT CPU compute** (**3.1× faster** and **12.0× less CPU** than TypeScript), **fast ~1.7 s incremental NativeAOT builds**, or an **exclusively MIT / Apache-2.0 open-source toolchain**.

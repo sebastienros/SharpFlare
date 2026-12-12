@@ -16,7 +16,7 @@ SharpFlare compiles your C# Workers ahead-of-time into tiny, standalone WebAssem
 
 ## Why SharpFlare?
 
-- **Tiny AOT Wasm binaries** (~165 KB–1.2 MB uncompressed, ~65–290 KB gzipped — over 10× under Cloudflare's 3 MB Free tier limit, with automatic binary Wasm import tree-shaking for `wasi-filesystem.mjs`).
+- **Tiny AOT Wasm binaries** (149.8–864.7 KB raw `.wasm` / 95.4–305.4 KB total gzipped upload on `net10.0-netwasm`, or 885.1–2,055.4 KB raw `.wasm` / 328.3–730.9 KB total gzipped upload on `net12.0-wasi` — 4.2–32× under Cloudflare's 3 MB Free tier limit, with automatic binary Wasm import tree-shaking for `wasi-filesystem.mjs`).
 - **Zero-boilerplate SDK (`SharpFlare.Sdk`) & file-based apps**: just one line at the top of `Worker.cs` (`#:sdk SharpFlare.Sdk@0.2.1`) — **no `.csproj` required** (or `<Project Sdk="SharpFlare.Sdk">` when using a project file). Runs fast `Debug` builds during `wrangler dev` (with `watch_dir` hot-reload) and automatically switches to optimized `Release` (`wasm-opt -Oz`) on `wrangler deploy`.
 - **Compile-time Roslyn Source Generator (`SharpFlare.SourceGenerator`)**: decorate classes with `[Worker]` / `[Worker(JsonContext = ...)]` and `[DurableObject]`; SharpFlare generates WebAssembly exports, compile-time `env.Typed()` bindings from `wrangler.jsonc`, diagnostics (`SF0001`–`SF0007`), and the Wrangler `shim.mjs` automatically.
 - **Full Cloudflare platform bindings** via `CfEnv` — Vars, Secrets, KV, R2 (range/conditional & streaming), D1 (full 64-bit integer & `decimal` precision), Queues, Durable Objects (+ embedded SQLite `Storage.Sql`, Alarms & Hibernatable WebSockets), Service Bindings, Static Assets, Workers AI (including streaming), Vectorize, Hyperdrive, TCP/TLS `CfSocket` (`cloudflare:sockets`), Cache API, `HttpClient`, Cron Triggers, Tail Workers, WebSockets, and a raw `JSObject` escape hatch.
@@ -140,13 +140,14 @@ Both targets compile the exact same SharpFlare C# API (`[Worker]`, `[DurableObje
 | Capability | `net10.0-netwasm` (NetWasm, default) | `net12.0-wasi` (.NET 12 NativeAOT WASI) |
 | :--- | :--- | :--- |
 | **SDK & BCL** | .NET 10 GA + custom trimmed `NetWasm.CoreLib` | Daily .NET 12 SDK + official `dotnet/runtime` `System.Private.CoreLib` |
-| **Gzipped upload size** | **~65–306 KB** (~10–45× under 3 MB Free limit) | **~550–750 KB** (~4–5.5× under 3 MB Free limit; only **8.7 KB** gzip JS) |
+| **Gzipped upload size** | **95.4–305.4 KB** (149.8–864.7 KB raw Wasm; ~10–32× under 3 MB Free limit) | **328.3–730.9 KB** (885.1–2,055.4 KB raw Wasm + **8.7 KB** gzip JS; ~4.2–9.4× under 3 MB Free limit) |
+| **Cold start / 100k Sieve** | **25.3 ms p50** · **1,484 req/s** (`0.113 ms` CPU, **4.1× TS**) | **30.0 ms p50** · **1,114 req/s** (`0.177 ms` CPU, **3.1× TS**) |
 | **Isolate memory** | ~6–8 MB | **~13.6–13.9 MB** (1 MB stack + 4 MB GC segment) |
 | **Reflection (`System.Reflection`)** | Stripped / unsupported | **Full NativeAOT reflection** (`GetProperties`, `Activator`, attributes, `[DynamicallyAccessedMembers]`) |
 | **`Expression.Compile()`** | Unsupported | **Supported** via built-in expression interpreter (`LightCompiler`) |
 | **NuGet ecosystem** | Source-gen / zero-reflection libraries only | **Standard NativeAOT NuGet libraries** (`Microsoft.Extensions.DI/Options/Config`, `FluentValidation`, `Polly`, `GZip`/`Brotli`/`Zstd`, `System.Data.Common`) |
 | **Static C / C++ `.a` linking** | Unsupported | **Supported** via `wasi-sdk` (`<NativeLibrary Include="libfoo.a" />`) |
-| **Release AOT build time** | ~60–86 s (`wasm-opt -Oz`) | **~15 s** (~1.7 s incremental) |
+| **Release AOT build time** | ~10–29 s (`wasm-opt -Oz`) | **~11–15 s** (~1.7 s incremental) |
 | **Toolchain license** | NetWasm Community License 1.0 (free < 250 employees & < $10M revenue) | **100% OSI open source** (`MIT` + `Apache-2.0 WITH LLVM-exception`) |
 
 **What about SQLite and Entity Framework Core?**
@@ -199,20 +200,20 @@ node tests/run-integration-tests.mjs
 
 ## Benchmarks (TypeScript vs Rust vs SharpFlare C#)
 
-Measured inside Cloudflare's `workerd` runtime via Wrangler on `darwin-arm64` — see the **[full benchmark report & methodology](https://sebastienros.github.io/SharpFlare/benchmarks/)** on the docs site (raw data in [benchmarks/results.json](benchmarks/results.json)):
+Measured inside Cloudflare's `workerd` runtime via Wrangler (`4.171.0`) on `darwin-arm64` — see the **[full benchmark report & methodology](https://sebastienros.github.io/SharpFlare/benchmarks/)** on the docs site (raw data in [benchmarks/results.json](benchmarks/results.json)):
 
-| Metric | TypeScript (V8 JS) | Rust (Wasm) | SharpFlare (C# Wasm) |
-| :--- | ---: | ---: | ---: |
-| **Total bundle (gzip)** *(3 MB Free / 10 MB Paid)* | 1.0 KB | 151.2 KB | **292.4 KB** (249.8 KB Wasm) |
-| **Cold 1st request (p50)** | 13.5 ms | 20.9 ms | **28.1 ms** |
-| **Plaintext** (RPS / handler CPU) | 1,483 req/s · 0.005 ms | 1,575 req/s · 0.012 ms | **1,607 req/s · 0.008 ms** |
-| **JSON POST** (RPS / handler CPU) | 1,398 req/s · 0.668 ms | 1,387 req/s · 1.117 ms | **1,468 req/s · 0.653 ms** |
-| **CPU Sieve 100k** (RPS / handler CPU) | 327 req/s · 2.273 ms | 1,103 req/s · 0.133 ms | **1,350 req/s · 0.163 ms** (**4.1× TS**) |
-| **KV Read** (RPS / handler CPU) | 1,071 req/s · 3.182 ms | 1,012 req/s · 3.508 ms | **993 req/s · 3.114 ms** |
+| Metric | TypeScript (V8 JS) | Rust (Wasm) | SharpFlare (`net10.0-netwasm`) | SharpFlare (`net12.0-wasi`) |
+| :--- | ---: | ---: | ---: | ---: |
+| **Total bundle (gzip)** *(3 MB Free / 10 MB Paid)* | 1.1 KB | 151.2 KB | **305.4 KB** (257.3 KB Wasm) | **730.9 KB** (8.7 KB JS) |
+| **Cold 1st request (p50)** | 16.0 ms | 19.8 ms | **25.3 ms** | **30.0 ms** |
+| **Plaintext** (RPS / handler CPU) | 1,743 req/s · <0.001 ms | 1,652 req/s · 0.003 ms | **1,719 req/s · 0.022 ms** | **1,631 req/s · 0.012 ms** |
+| **JSON POST** (RPS / handler CPU) | 1,739 req/s · 0.413 ms | 1,642 req/s · 0.970 ms | **1,817 req/s · 0.498 ms** | **1,601 req/s · 1.163 ms** |
+| **CPU Sieve 100k** (RPS / handler CPU) | 359 req/s · 2.127 ms | 1,389 req/s · 0.143 ms | **1,484 req/s · 0.113 ms** (**4.1× TS**) | **1,114 req/s · 0.177 ms** (**3.1× TS**) |
+| **KV Read** (RPS / handler CPU) | 1,393 req/s · 2.496 ms | 1,148 req/s · 3.044 ms | **1,235 req/s · 2.364 ms** | **1,111 req/s · 3.210 ms** |
 
-- **4.1× higher throughput & 13.9× lower CPU time** than TypeScript on CPU-bound compute (on par with Rust).
-- **Source-generated `System.Text.Json`** matches TypeScript handler CPU (`0.653 ms` vs `0.668 ms`).
-- **292.4 KB gzipped** total upload — over **10× below** Cloudflare's 3 MB Free-tier limit (and Workers without `System.Text.Json` compile down to **~165 KB raw Wasm**).
+- **3.1×–4.1× higher throughput & 12.0×–18.8× lower CPU time** than TypeScript on CPU-bound compute across both `.NET 12 WASI` and `NetWasm` targets (matching Rust).
+- **Source-generated `System.Text.Json`** on `net10.0-netwasm` matches TypeScript handler CPU (`0.498 ms` vs `0.413 ms`) and leads throughput (`1,817 req/s`).
+- **305.4 KB gzipped** on `net10.0-netwasm` (~10× below Cloudflare's 3 MB Free limit; **95.4 KB gzipped / 149.8 KB raw Wasm** without `System.Text.Json`) and **730.9 KB gzipped** on `net12.0-wasi` (~4.2× below the 3 MB Free limit; **328.3 KB gzipped / 885.1 KB raw Wasm** without `System.Text.Json`, with only **8.7 KB** gzipped JS glue).
 
 Reproduce locally:
 ```bash

@@ -98,4 +98,18 @@ public sealed class Worker : WorkerEntrypoint
 - Call `State.AcceptWebSocket(ws, "tag")` and override `WebSocketMessageAsync`, `WebSocketCloseAsync`, and `WebSocketErrorAsync` on `DurableObjectBase`.
 - Use `await State.BlockConcurrencyWhileAsync(async () => ...)` during initialization to serialize concurrent incoming requests until state is loaded.
 
+## Per-object WebAssembly session isolation
+
+Cloudflare `workerd` can co-locate multiple Durable Object instances inside the same V8 isolate while enforcing strict per-object I/O contexts (an I/O handle such as a `CfSocket`, stream, or request/response body created in one Durable Object cannot be accessed while another Durable Object's context is active).
+
+By default, SharpFlare opens a dedicated WebAssembly session (reusing the pre-compiled `WebAssembly.Module`) for each Durable Object instance and closes it automatically via `FinalizationRegistry` when the object is evicted. This isolates each actor's managed heap, static state, `Task.Delay` timers, and async continuations so background or concurrent I/O across co-located Durable Objects always resumes in the owning object's I/O context.
+
+If your Worker packs many lightweight Durable Objects per isolate without background loops, timers, or cross-turn I/O handles and you prefer sharing a single WebAssembly linear memory across all objects in the isolate, opt in with:
+
+```csharp
+#:property SharpFlareSharedDurableObjectSession=true
+```
+
+*(or `<SharpFlareSharedDurableObjectSession>true</SharpFlareSharedDurableObjectSession>` in a `.csproj`).*
+
 See the runnable sample in `samples/DurableObjectWorker`.

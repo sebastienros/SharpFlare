@@ -56,6 +56,7 @@ function fillCryptoRandom(target) {
 
 function createWasiPreview2Imports(wasmModule, getInstance, stdoutSink, stderrSink) {
   let nextPollableId = 16;
+  let disposed = false;
   const timerDeadlines = new Map();
 
   const memView = () => new DataView(getInstance().exports.memory.buffer);
@@ -69,8 +70,9 @@ function createWasiPreview2Imports(wasmModule, getInstance, stdoutSink, stderrSi
     const remainNs = deadlineNs - nowNs();
     const rawDelayMs = remainNs <= 0n ? 0 : Number((remainNs + 999999n) / 1000000n);
     let timeoutHandle = null;
-    if (rawDelayMs <= 2147483647) {
+    if (!disposed && rawDelayMs <= 2147483647) {
       timeoutHandle = setTimeout(() => {
+        if (disposed) return;
         const inst = getInstance();
         const entry = timerDeadlines.get(id);
         if (inst && entry) {
@@ -231,12 +233,24 @@ function createWasiPreview2Imports(wasmModule, getInstance, stdoutSink, stderrSi
     }
   }
 
-  return imports;
+  return {
+    imports,
+    dispose() {
+      disposed = true;
+      for (const [, entry] of timerDeadlines) {
+        if (entry.timeoutHandle !== null) {
+          clearTimeout(entry.timeoutHandle);
+        }
+      }
+      timerDeadlines.clear();
+    },
+  };
 }
 
 export function openSharpFlareWasiSession({ wasmModule, createSharpFlareHost, stdoutChannel, stderrChannel }) {
   const host = createSharpFlareHost();
   let instance = null;
+  let closed = false;
 
   // 1-indexed free-list handle table storing live JS objects referenced by C# WasiJsHandles
   const handles = [null];
@@ -299,11 +313,13 @@ export function openSharpFlareWasiSession({ wasmModule, createSharpFlareHost, st
     switch (callbackKind) {
       case CB_ONESHOT_HANDLE:
         return (jsObj) => {
+          if (closed) return;
           const h = allocHandle(jsObj);
           instance.exports.sharpflare_invoke_callback(callbackId, CB_ONESHOT_HANDLE, h, 0, 0, -1, 0, -1);
         };
       case CB_WS_MESSAGE:
         return (text, bytes) => {
+          if (closed) return;
           const t = allocTempUtf8(text);
           let bPtr = 0;
           let bLen = -1;
@@ -320,6 +336,7 @@ export function openSharpFlareWasiSession({ wasmModule, createSharpFlareHost, st
         };
       case CB_WS_CLOSE:
         return (code, reason, wasClean) => {
+          if (closed) return;
           const r = allocTempUtf8(reason ?? "");
           try {
             instance.exports.sharpflare_invoke_callback(
@@ -338,6 +355,7 @@ export function openSharpFlareWasiSession({ wasmModule, createSharpFlareHost, st
         };
       case CB_WS_ERROR:
         return (errText) => {
+          if (closed) return;
           const e = allocTempUtf8(String(errText ?? "WebSocket error"));
           try {
             instance.exports.sharpflare_invoke_callback(callbackId, CB_WS_ERROR, 0, 0, e.ptr, e.len, 0, -1);
@@ -574,6 +592,7 @@ export function openSharpFlareWasiSession({ wasmModule, createSharpFlareHost, st
 
       resultPromise.then(
         (value) => {
+          if (closed) return;
           const encoded = encodeReturnValue(expectedReturnKind, value);
           instance.exports.sharpflare_complete_promise(
             promiseId,
@@ -584,6 +603,7 @@ export function openSharpFlareWasiSession({ wasmModule, createSharpFlareHost, st
           );
         },
         (err) => {
+          if (closed) return;
           const encoded = encodeError(err);
           instance.exports.sharpflare_complete_promise(
             promiseId,
@@ -614,7 +634,7 @@ export function openSharpFlareWasiSession({ wasmModule, createSharpFlareHost, st
     },
   };
 
-  const wasiImports = createWasiPreview2Imports(
+  const wasi = createWasiPreview2Imports(
     wasmModule,
     () => instance,
     stdoutChannel.sink,
@@ -622,7 +642,7 @@ export function openSharpFlareWasiSession({ wasmModule, createSharpFlareHost, st
   );
 
   const allImports = {
-    ...wasiImports,
+    ...wasi.imports,
     "sharpflare.host": sharpflareHostImports,
   };
 
@@ -632,6 +652,9 @@ export function openSharpFlareWasiSession({ wasmModule, createSharpFlareHost, st
   }
 
   function runExportCall(invoker) {
+    if (closed) {
+      return Promise.reject(new Error("SharpFlare WASI session is closed."));
+    }
     const callId = nextExportCallId++;
     return new Promise((resolve, reject) => {
       pendingExports.set(callId, { resolve, reject });
@@ -646,6 +669,18 @@ export function openSharpFlareWasiSession({ wasmModule, createSharpFlareHost, st
 
   return Object.freeze({
     rawExports: instance.exports,
+    close() {
+      if (closed) return Promise.resolve();
+      closed = true;
+      wasi.dispose();
+      for (const [, entry] of pendingExports) {
+        entry.reject(new Error("SharpFlare WASI session was closed."));
+      }
+      pendingExports.clear();
+      handles.length = 1;
+      freeHandleIds.length = 0;
+      return Promise.resolve();
+    },
     fetch(request, env, ctx) {
       const reqH = allocHandle(request);
       const envH = allocHandle(env);

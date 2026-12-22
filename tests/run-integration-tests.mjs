@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
+import { createServer } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -320,6 +321,50 @@ async function testDurableObjectWorker() {
       }
     }
     assert.equal(alarmFired, true, "Durable Object AlarmAsync should have fired");
+
+    // Concurrent background socket I/O across multiple Durable Objects in the same isolate (Issue #1)
+    const echoServer = createServer((socket) => {
+      socket.on("error", () => {});
+      socket.pipe(socket);
+    });
+    await new Promise((resolve) => echoServer.listen(0, "127.0.0.1", resolve));
+    const echoPort = echoServer.address().port;
+    try {
+      const targetIterations = 6;
+      const keyA = `loop-a-${Date.now()}`;
+      const keyB = `loop-b-${Date.now()}`;
+      const loopQuery = `port=${echoPort}&iterations=${targetIterations}&delayMs=40`;
+
+      await Promise.all([
+        fetch(`${server.url}/counter/${keyA}/socket-loop?${loopQuery}`),
+        fetch(`${server.url}/counter/${keyB}/socket-loop?${loopQuery}`),
+      ]);
+
+      let stateA = null;
+      let stateB = null;
+      for (let i = 0; i < 25; i++) {
+        await sleep(100);
+        [stateA, stateB] = await Promise.all([
+          fetch(`${server.url}/counter/${keyA}/socket-loop?${loopQuery}`).then((r) => r.json()),
+          fetch(`${server.url}/counter/${keyB}/socket-loop?${loopQuery}`).then((r) => r.json()),
+        ]);
+        if (stateA.Error !== "none" || stateB.Error !== "none") {
+          break;
+        }
+        if (stateA.Completed && stateB.Completed) {
+          break;
+        }
+      }
+
+      assert.equal(stateA?.Error, "none", `DO A background socket loop failed: ${stateA?.Error}`);
+      assert.equal(stateB?.Error, "none", `DO B background socket loop failed: ${stateB?.Error}`);
+      assert.equal(stateA?.Completed, true, `DO A loop did not complete (iterations=${stateA?.Iterations})`);
+      assert.equal(stateB?.Completed, true, `DO B loop did not complete (iterations=${stateB?.Iterations})`);
+      assert.equal(stateA?.Iterations, targetIterations);
+      assert.equal(stateB?.Iterations, targetIterations);
+    } finally {
+      echoServer.close();
+    }
   } finally {
     await server.stop();
   }
@@ -398,13 +443,24 @@ async function testServiceBindingsAndWebSocket() {
 }
 
 async function main() {
+  const filterIdx = process.argv.indexOf("--filter");
+  const filter = filterIdx >= 0 ? (process.argv[filterIdx + 1] ?? "").toLowerCase() : "";
+  const suites = [
+    ["HelloWorker (HTTP Router, CORS, Cookies, FormData, SSE, Vars, Secrets, WaitUntil)", testHelloWorker],
+    ["ScheduledWorker (Cron Triggers + KV)", testScheduledWorker],
+    ["StorageWorker (KV + R2 Streaming/304 + D1 SQL/64-bit)", testStorageWorker],
+    ["DurableObjectWorker (Stateful Counter + SQLite + Alarms + Concurrent Socket Isolation)", testDurableObjectWorker],
+    ["QueueWorker (Queues Producer + Consumer)", testQueueWorker],
+    ["ServiceBindingsWorker (Worker-to-Worker RPC + WebSockets)", testServiceBindingsAndWebSocket],
+  ];
+
   console.log("SharpFlare End-to-End Integration Tests (Cloudflare workerd via Wrangler)");
-  await runSuite("HelloWorker (HTTP Router, CORS, Cookies, FormData, SSE, Vars, Secrets, WaitUntil)", testHelloWorker);
-  await runSuite("ScheduledWorker (Cron Triggers + KV)", testScheduledWorker);
-  await runSuite("StorageWorker (KV + R2 Streaming/304 + D1 SQL/64-bit)", testStorageWorker);
-  await runSuite("DurableObjectWorker (Stateful Counter + SQLite + Alarms)", testDurableObjectWorker);
-  await runSuite("QueueWorker (Queues Producer + Consumer)", testQueueWorker);
-  await runSuite("ServiceBindingsWorker (Worker-to-Worker RPC + WebSockets)", testServiceBindingsAndWebSocket);
+  for (const [name, fn] of suites) {
+    if (filter && !name.toLowerCase().includes(filter)) {
+      continue;
+    }
+    await runSuite(name, fn);
+  }
   console.log("\n🎉 ALL SHARPFLARE WORKERD INTEGRATION TESTS PASSED!");
 }
 

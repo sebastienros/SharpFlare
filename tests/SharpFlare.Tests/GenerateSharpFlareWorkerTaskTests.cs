@@ -117,6 +117,9 @@ public sealed class GenerateSharpFlareWorkerTaskTests : IDisposable
         Assert.Contains("flushConsole()", shim);
         Assert.Contains("new FinalizationRegistry", shim);
         Assert.Contains("sharpflare_do_release_Counter", shim);
+        Assert.Contains("function openDurableObjectInstance(", shim);
+        Assert.Contains("session.close?.().catch?.(() => {});", shim);
+        Assert.Contains("new WeakRef(this)", shim);
         Assert.DoesNotContain("wasi-filesystem.mjs", shim);
         Assert.Contains("filesystem: null,", shim);
         Assert.Contains("worker.fetch = async function fetch(request, env, ctx)", shim);
@@ -148,12 +151,44 @@ public sealed class GenerateSharpFlareWorkerTaskTests : IDisposable
         Assert.Equal("FullWorker.wasm", root.GetProperty("wasmFile").GetString());
         Assert.Equal(8, root.GetProperty("wasmSizeBytes").GetInt64());
         Assert.Equal("shim.mjs", root.GetProperty("entrypoint").GetString());
+        Assert.Equal("per-object", root.GetProperty("durableObjectSessionMode").GetString());
         Assert.Equal<string>(
             ["fetch", "scheduled", "queue", "tail"],
             root.GetProperty("handlers").EnumerateArray().Select(e => e.GetString()!).ToArray());
         Assert.Equal<string>(
             ["Counter"],
             root.GetProperty("durableObjects").EnumerateArray().Select(e => e.GetString()!).ToArray());
+    }
+
+    [Fact]
+    public void Execute_SharedDurableObjectSessionEnabled_UsesModuleSessionForDurableObjects()
+    {
+        const string interopJson = """
+            {
+              "imports": [{ "module": "sharpflare.host", "name": "reqGetMethod" }],
+              "exports": [
+                { "name": "sharpflare_fetch" },
+                { "name": "sharpflare_do_create_Counter" },
+                { "name": "sharpflare_do_release_Counter" },
+                { "name": "sharpflare_do_fetch_Counter" }
+              ]
+            }
+            """;
+
+        var (task, engine, outputDir) = CreateTask(interopJson, "SharedDoWorker");
+        task.SharedDurableObjectSession = true;
+
+        Assert.True(task.Execute());
+        Assert.Empty(engine.Errors);
+
+        var shim = File.ReadAllText(Path.Combine(outputDir, "shim.mjs"));
+        Assert.DoesNotContain("function openDurableObjectInstance(", shim);
+        Assert.DoesNotContain("session.close?.()", shim);
+        Assert.Contains("export class Counter {", shim);
+        Assert.Contains("async _ensureInstance() {\n    const session = await getSharpFlareSession();", shim.Replace("\r\n", "\n"));
+
+        using var manifestDoc = JsonDocument.Parse(File.ReadAllText(Path.Combine(outputDir, "sharpflare-manifest.json")));
+        Assert.Equal("shared", manifestDoc.RootElement.GetProperty("durableObjectSessionMode").GetString());
     }
 
     [Fact]
@@ -314,13 +349,27 @@ public sealed class GenerateSharpFlareWorkerTaskTests : IDisposable
         Assert.Contains("worker.fetch = async function fetch(request, env, ctx)", shim);
         Assert.Contains("worker.scheduled = async function scheduled(controller, env, ctx)", shim);
         Assert.DoesNotContain("worker.queue =", shim);
+        Assert.Contains("function openDurableObjectInstance(", shim);
+        Assert.Contains("session.close?.().catch?.(() => {});", shim);
         Assert.Contains("export class Counter {", shim);
         Assert.Contains("session.durableObjectFetch(\"sharpflare_do_fetch_Counter\", id, request)", shim);
         Assert.Contains("session.durableObjectAlarm(\"sharpflare_do_alarm_Counter\", id)", shim);
 
         using var manifestDoc = JsonDocument.Parse(File.ReadAllText(Path.Combine(outputDir, "sharpflare-manifest.json")));
         Assert.Equal("dotnet-wasi", manifestDoc.RootElement.GetProperty("runtime").GetString());
+        Assert.Equal("per-object", manifestDoc.RootElement.GetProperty("durableObjectSessionMode").GetString());
         Assert.Equal<string>(["Counter"], manifestDoc.RootElement.GetProperty("durableObjects").EnumerateArray().Select(e => e.GetString()!).ToArray());
+
+        // Verify SharedDurableObjectSession opt-in on WASI flavor as well
+        task.SharedDurableObjectSession = true;
+        Assert.True(task.Execute());
+        Assert.Empty(engine.Errors);
+
+        var sharedShim = File.ReadAllText(Path.Combine(outputDir, "shim.mjs"));
+        Assert.DoesNotContain("function openDurableObjectInstance(", sharedShim);
+        Assert.Contains("const session = await getSharpFlareSession();", sharedShim);
+        using var sharedManifestDoc = JsonDocument.Parse(File.ReadAllText(Path.Combine(outputDir, "sharpflare-manifest.json")));
+        Assert.Equal("shared", sharedManifestDoc.RootElement.GetProperty("durableObjectSessionMode").GetString());
     }
 
     [Fact]

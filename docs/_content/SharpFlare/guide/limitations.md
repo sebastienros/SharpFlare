@@ -19,15 +19,15 @@ internal partial class AppJsonContext : JsonSerializerContext;
 return CfResponse.Json(payload, AppJsonContext.Default.MyPayload);
 ```
 
-- NuGet packages that rely on runtime member reflection (e.g., Newtonsoft.Json, AutoMapper, or upstream reflection-based DI containers) will not compile or run unchanged under `net10.0-netwasm` (for DI, logging, and `IHttpClientFactory`, NetWasm publishes drop-in builds such as `NetWasm.Microsoft.Extensions.DependencyInjection` and `NetWasm.Microsoft.Extensions.Logging`). Prefer reflection-free or source-generated libraries, or switch to `net12.0-wasi` (`#:property TargetFramework=net12.0-wasi` or `<TargetFramework>net12.0-wasi</TargetFramework>`, experimental .NET 12 NativeAOT WASI) when you need full NativeAOT member reflection, `[DynamicallyAccessedMembers]` support, or optional full `libicu` globalization (~2.05 MB raw / 730.9 KB gzipped upload, ~13.9 MB RAM). See [Choosing a Runtime](runtimes.md) for a detailed breakdown (including SQLite & Entity Framework Core).
+- NuGet packages that rely on runtime member reflection (e.g., Newtonsoft.Json, AutoMapper, or upstream reflection-based DI containers) will not compile or run unchanged under `net10.0-netwasm` (for DI, logging, and `IHttpClientFactory`, NetWasm publishes drop-in builds such as `NetWasm.Microsoft.Extensions.DependencyInjection` and `NetWasm.Microsoft.Extensions.Logging`). Prefer reflection-free or source-generated libraries, or switch to `net12.0-wasi` (`#:property TargetFramework=net12.0-wasi` or `<TargetFramework>net12.0-wasi</TargetFramework>`, experimental .NET 12 NativeAOT WASI) when you need full NativeAOT member reflection, `[DynamicallyAccessedMembers]` support, or optional full `libicu` globalization (~2.00 MB raw / 739.3 KB gzipped upload, ~13.9 MB RAM). See [Choosing a Runtime](runtimes.md) for a detailed breakdown (including SQLite & Entity Framework Core).
 
 ## 2. Bundle size limits
 
 Cloudflare Workers limits total compressed (gzip) upload size to **3 MB** (Free plan) or **10 MB** (Paid plan).
 
 - Always build with `-c Release` so `wasm-opt -Oz` runs, and keep `"minify": true` in `wrangler.jsonc`.
-- A minimal SharpFlare Worker without `System.Text.Json` (such as `FrontendWorker` with HTTP routing, Service Bindings, and WebSockets) compiles to **149.8 KB raw / 53.9 KB gzipped Wasm** (**95.4 KB** total gzipped upload) on `net10.0-netwasm`, or **885.1 KB raw / 319.6 KB gzipped Wasm** (**328.3 KB** total gzipped upload) on `net12.0-wasi`.
-- A full HTTP Router + source-generated `System.Text.Json` + KV Worker compiles to **864.7 KB raw / 257.3 KB gzipped Wasm** (**305.4 KB** total gzipped upload) on `net10.0-netwasm`, or **2,055.4 KB raw / 722.3 KB gzipped Wasm** (**730.9 KB** total gzipped upload) on `net12.0-wasi`.
+- A minimal SharpFlare Worker without `System.Text.Json` (such as `FrontendWorker` with HTTP routing, Service Bindings, and WebSockets) compiles to **157.4 KB raw / 55.4 KB gzipped Wasm** (**99.7 KB** total gzipped upload) on `net10.0-netwasm`, or **868.3 KB raw / 322.1 KB gzipped Wasm** (**330.9 KB** total gzipped upload) on `net12.0-wasi`.
+- A full HTTP Router + source-generated `System.Text.Json` + KV Worker compiles to **841.8 KB raw / 247.2 KB gzipped Wasm** (**298.1 KB** total gzipped upload) on `net10.0-netwasm`, or **2,000.6 KB raw / 730.5 KB gzipped Wasm** (**739.3 KB** total gzipped upload) on `net12.0-wasi`.
 - Pulling in large BCL subsystems or many `JsonSerializerContext` DTOs increases binary size (consider `Utf8JsonReader`/`Utf8JsonWriter` when optimizing for minimal Wasm size).
 
 ## 3. Single-threaded Wasm isolate

@@ -15,7 +15,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
-    <SharpFlareNetWasmSdkVersion>0.16.1</SharpFlareNetWasmSdkVersion>
+    <SharpFlareNetWasmSdkVersion>0.17.1</SharpFlareNetWasmSdkVersion>
     <SharpFlareWasiSdkVersion>34.0</SharpFlareWasiSdkVersion>
   </PropertyGroup>
 </Project>

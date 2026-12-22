@@ -7,9 +7,9 @@ SharpFlare builds on **NetWasm** (closed-world AOT .NET-to-WebAssembly) and **Cl
 
 ## 1. No dynamic reflection or runtime codegen
 
-NetWasm performs closed-world static analysis and strips runtime reflection metadata:
+NetWasm performs closed-world static analysis and omits runtime member reflection metadata (`GetProperties`, `GetMethods`, `GetFields`, `GetConstructors`):
 
-- `System.Reflection.Emit`, `Expression.Compile()`, and `dynamic` are unsupported.
+- `System.Reflection.Emit` and `dynamic` are unsupported (`Expression.Compile()` is supported via NetWasm's managed interpreter for a [documented set of expression nodes](https://github.com/zion-sati/NetWasm/blob/main/docs/expression-trees.md)).
 - Reflection-based `JsonSerializer.Serialize(obj)` is unsupported. Always define a compile-time `JsonSerializerContext`:
 
 ```csharp
@@ -19,7 +19,7 @@ internal partial class AppJsonContext : JsonSerializerContext;
 return CfResponse.Json(payload, AppJsonContext.Default.MyPayload);
 ```
 
-- NuGet packages that rely on runtime reflection (e.g., Newtonsoft.Json, reflection-based DI containers, or `Expression.Compile()`) will not compile or run under `net10.0-netwasm`. Prefer source-generated libraries, or switch to `net12.0-wasi` (`#:property TargetFramework=net12.0-wasi` or `<TargetFramework>net12.0-wasi</TargetFramework>`, experimental .NET 12 NativeAOT WASI) when you need full NativeAOT reflection, expression interpretation, `System.Data.Common`, or static C library linking (~2.05 MB raw / 730.9 KB gzipped upload, ~13.9 MB RAM). See [Choosing a Runtime](runtimes.md) for a detailed breakdown (including SQLite & Entity Framework Core).
+- NuGet packages that rely on runtime member reflection (e.g., Newtonsoft.Json, AutoMapper, or upstream reflection-based DI containers) will not compile or run unchanged under `net10.0-netwasm` (for DI, logging, and `IHttpClientFactory`, NetWasm publishes drop-in builds such as `NetWasm.Microsoft.Extensions.DependencyInjection` and `NetWasm.Microsoft.Extensions.Logging`). Prefer reflection-free or source-generated libraries, or switch to `net12.0-wasi` (`#:property TargetFramework=net12.0-wasi` or `<TargetFramework>net12.0-wasi</TargetFramework>`, experimental .NET 12 NativeAOT WASI) when you need full NativeAOT member reflection, `[DynamicallyAccessedMembers]` support, or optional full `libicu` globalization (~2.05 MB raw / 730.9 KB gzipped upload, ~13.9 MB RAM). See [Choosing a Runtime](runtimes.md) for a detailed breakdown (including SQLite & Entity Framework Core).
 
 ## 2. Bundle size limits
 
@@ -46,7 +46,7 @@ Cloudflare Workers limits total compressed (gzip) upload size to **3 MB** (Free 
 
 ## 5. WebAssembly `exnref` and SIMD requirement
 
-NetWasm 0.16 emits standardized WebAssembly Exception Handling (`exnref` / `try_table`) and SIMD instructions. Cloudflare's `workerd` runtime supports both natively; use `compatibility_date` `2025-06-01` or newer (e.g. `2026-01-01`).
+NetWasm 0.17 emits standardized WebAssembly Exception Handling (`exnref` / `try_table`) and SIMD instructions. Cloudflare's `workerd` runtime supports both natively; use `compatibility_date` `2025-06-01` or newer (e.g. `2026-01-01`).
 
 ## 6. Large body streaming
 

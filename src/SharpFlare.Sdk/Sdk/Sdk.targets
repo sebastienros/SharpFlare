@@ -139,6 +139,10 @@
              TaskFactory="TaskHostFactory"
              Condition="'$(_SharpFlareTasksAssembly)' != '' AND Exists('$(SharpFlareSdkRoot)/SharpFlare.Sdk.csproj')" />
 
+  <PropertyGroup>
+    <SharpFlareSharedDurableObjectSession Condition="'$(SharpFlareSharedDurableObjectSession)' == ''">false</SharpFlareSharedDurableObjectSession>
+  </PropertyGroup>
+
   <!-- NetWasm worker bundling -->
   <Target Name="SharpFlareBuildWorker"
           AfterTargets="Build;Publish"
@@ -149,7 +153,8 @@
       WorkerOutputDir="$(SharpFlareWorkerOutputDir)"
       NetWasmHostingRoot="$(NetWasmHostingJavaScriptRoot)"
       SharpFlareHostScriptPath="$(_SharpFlareHostScriptPath)"
-      RuntimeFlavor="netwasm" />
+      RuntimeFlavor="netwasm"
+      SharedDurableObjectSession="$(SharpFlareSharedDurableObjectSession)" />
   </Target>
 
   <!-- .NET 12 NativeAOT WASI SDK resolution, export collection, build-triggered publish, and worker bundling -->
@@ -178,7 +183,7 @@
           Condition="'$(_SharpFlareUseWasiRuntime)' == 'true' AND '$(OutputType)' == 'Exe' AND '$(DesignTimeBuild)' != 'true' AND '$(_IsPublishing)' != 'true' AND '$(_SharpFlareInNestedWasiPublish)' != 'true' AND Exists('$(MSBuildProjectFullPath)')">
     <MSBuild Projects="$(MSBuildProjectFullPath)"
              Targets="Publish"
-             Properties="Configuration=$(Configuration);TargetFramework=$(TargetFramework);NoBuild=true;BuildProjectReferences=false;_IsPublishing=true;_SharpFlareInNestedWasiPublish=true" />
+             Properties="Configuration=$(Configuration);TargetFramework=$(TargetFramework);SharpFlareSharedDurableObjectSession=$(SharpFlareSharedDurableObjectSession);NoBuild=true;BuildProjectReferences=false;_IsPublishing=true;_SharpFlareInNestedWasiPublish=true" />
   </Target>
 
   <Target Name="SharpFlareWarnFileBasedWasiBuild"
@@ -197,7 +202,8 @@
       WorkerOutputDir="$(SharpFlareWorkerOutputDir)"
       SharpFlareHostScriptPath="$(_SharpFlareHostScriptPath)"
       SharpFlareWasiRuntimeScriptPath="$(_SharpFlareWasiRuntimeScriptPath)"
-      RuntimeFlavor="wasi" />
+      RuntimeFlavor="wasi"
+      SharedDurableObjectSession="$(SharpFlareSharedDurableObjectSession)" />
   </Target>
 
   <Target Name="SharpFlareCleanWorker" AfterTargets="Clean">

@@ -1,14 +1,18 @@
 using System.Text.Json.Serialization;
 using SharpFlare;
 
+using SharpFlare.Bindings;
+
 namespace DurableObjectWorker;
 
 public sealed record CounterState(string Id, int Value, int AlarmCount, string? LastAlarmUtc);
 public sealed record EventsSummary(string Id, long EventCount);
+public sealed record SocketLoopState(string Id, int Iterations, bool Completed, string Error);
 
 [JsonSerializable(typeof(int))]
 [JsonSerializable(typeof(CounterState))]
 [JsonSerializable(typeof(EventsSummary))]
+[JsonSerializable(typeof(SocketLoopState))]
 internal partial class DurableJsonContext : JsonSerializerContext;
 
 [DurableObject("CounterDurableObject")]
@@ -18,8 +22,24 @@ public sealed class CounterDurableObject : DurableObjectBase
     private const string AlarmCountKey = "alarmCount";
     private const string LastAlarmKey = "lastAlarmUtc";
 
+    private Task? _socketLoop;
+    private int _socketIterations;
+    private bool _socketCompleted;
+    private string _socketError = "none";
+
     public override async Task<CfResponse> FetchAsync(CfRequest request)
     {
+        if (request.Path.EndsWith("/socket-loop", StringComparison.Ordinal))
+        {
+            var port = int.TryParse(request.GetQuery("port"), out var p) ? p : 9000;
+            var targetIterations = int.TryParse(request.GetQuery("iterations"), out var it) ? it : 6;
+            var delayMs = int.TryParse(request.GetQuery("delayMs"), out var d) ? d : 40;
+            _socketLoop ??= RunSocketLoopAsync(port, targetIterations, delayMs);
+            return CfResponse.Json(
+                new SocketLoopState(State.Id.ToString(), _socketIterations, _socketCompleted, _socketError),
+                DurableJsonContext.Default.SocketLoopState);
+        }
+
         State.Storage.Sql.Exec("CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, action TEXT NOT NULL)");
 
         if (request.Path.EndsWith("/events", StringComparison.Ordinal))
@@ -58,6 +78,34 @@ public sealed class CounterDurableObject : DurableObjectBase
 
         var state = new CounterState(State.Id.ToString(), value, alarmCount, lastAlarm);
         return CfResponse.Json(state, DurableJsonContext.Default.CounterState);
+    }
+
+    private async Task RunSocketLoopAsync(int port, int targetIterations, int delayMs)
+    {
+        try
+        {
+            using var socket = await CfSocket.ConnectAsync(
+                "127.0.0.1",
+                port,
+                new CfSocketOptions { SecureTransport = CfSocketSecureTransport.Off });
+            using var stream = socket.AsStream();
+            var payload = new byte[] { 0x2A };
+            var buffer = new byte[1];
+
+            for (var i = 0; i < targetIterations; i++)
+            {
+                await socket.WriteAsync(payload);
+                await stream.ReadExactlyAsync(buffer);
+                _socketIterations++;
+                await Task.Delay(delayMs);
+            }
+
+            _socketCompleted = true;
+        }
+        catch (Exception ex)
+        {
+            _socketError = ex.GetBaseException().Message;
+        }
     }
 
     public override async Task AlarmAsync()

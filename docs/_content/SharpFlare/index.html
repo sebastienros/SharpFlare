@@ -26,7 +26,7 @@ body_class: home
 {% raw %}<pre class="terminal__body"><code><span class="t-prompt">$</span> dotnet build Worker.cs -c Release
   Compiling Worker.dll for wasm32...
   Optimizing module with wasm-opt -Oz...
-  <span class="t-ok">✓</span> SharpFlare: Emitted build/worker/ (305 KB gzipped)
+  <span class="t-ok">✓</span> SharpFlare: Emitted build/worker/ (298 KB gzipped)
 <span class="t-prompt">$</span> npx wrangler dev
   <span class="t-ok">✓</span> Ready on http://127.0.0.1:8787
 <span class="t-prompt">$</span> curl http://127.0.0.1:8787/hello/Edge
@@ -87,20 +87,20 @@ public sealed class Worker : WorkerEntrypoint
   <section class="bench" aria-labelledby="bench-title">
     <header class="section-head">
       <p class="section-head__kicker">Measured inside Cloudflare workerd</p>
-      <h2 id="bench-title">Rust-class CPU speed. Up to 4.1× faster than TypeScript.</h2>
+      <h2 id="bench-title">Rust-class AOT performance. Up to 1.6× faster JSON throughput than TypeScript.</h2>
     </header>
-    <div class="bench-chart" role="img" aria-label="CPU Sieve 100k throughput in requests per second, higher is better: SharpFlare NetWasm 1484, Rust 1389, SharpFlare .NET 12 WASI 1114, TypeScript 359">
-      <p class="bench-title">CPU Sieve 100k — throughput in req/s (higher is better)</p>
-      <div class="bench-row" data-generator="sharpflare"><span class="bench-label">SharpFlare (NetWasm)</span><span class="bench-bar" style="--value: 1"></span><span class="bench-value">1,484/s</span></div>
-      <div class="bench-row" data-generator="rust"><span class="bench-label">Rust</span><span class="bench-bar" style="--value: 0.935"></span><span class="bench-value">1,389/s</span></div>
-      <div class="bench-row" data-generator="sharpflare"><span class="bench-label">SharpFlare (.NET 12)</span><span class="bench-bar" style="--value: 0.75"></span><span class="bench-value">1,114/s</span></div>
-      <div class="bench-row" data-generator="typescript"><span class="bench-label">TypeScript</span><span class="bench-bar" style="--value: 0.242"></span><span class="bench-value">359/s</span></div>
+    <div class="bench-chart" role="img" aria-label="JSON POST throughput in requests per second, higher is better: Rust 4222, SharpFlare .NET 12 WASI 3815, SharpFlare NetWasm 3092, TypeScript 2410; CPU Sieve 100k handler CPU time in milliseconds, lower is better: Rust 0.217, SharpFlare .NET 12 WASI 0.317, SharpFlare NetWasm 0.343, TypeScript 0.367">
+      <p class="bench-title">JSON POST — throughput in req/s (higher is better)</p>
+      <div class="bench-row" data-generator="rust"><span class="bench-label">Rust</span><span class="bench-bar" style="--value: 1"></span><span class="bench-value">4,222/s</span></div>
+      <div class="bench-row" data-generator="sharpflare"><span class="bench-label">SharpFlare (.NET 12)</span><span class="bench-bar" style="--value: 0.904"></span><span class="bench-value">3,815/s</span></div>
+      <div class="bench-row" data-generator="sharpflare"><span class="bench-label">SharpFlare (NetWasm)</span><span class="bench-bar" style="--value: 0.732"></span><span class="bench-value">3,092/s</span></div>
+      <div class="bench-row" data-generator="typescript"><span class="bench-label">TypeScript</span><span class="bench-bar" style="--value: 0.571"></span><span class="bench-value">2,410/s</span></div>
       <p class="bench-title">CPU Sieve 100k — handler CPU time in ms (lower is better; CF bills on CPU time)</p>
-      <div class="bench-row" data-generator="sharpflare"><span class="bench-label">SharpFlare (NetWasm)</span><span class="bench-bar" style="--value: 0.053"></span><span class="bench-value">0.113 ms</span></div>
-      <div class="bench-row" data-generator="rust"><span class="bench-label">Rust</span><span class="bench-bar" style="--value: 0.067"></span><span class="bench-value">0.143 ms</span></div>
-      <div class="bench-row" data-generator="sharpflare"><span class="bench-label">SharpFlare (.NET 12)</span><span class="bench-bar" style="--value: 0.083"></span><span class="bench-value">0.177 ms</span></div>
-      <div class="bench-row" data-generator="typescript"><span class="bench-label">TypeScript</span><span class="bench-bar" style="--value: 1"></span><span class="bench-value">2.127 ms</span></div>
-      <p class="bench-note">Measured in local Cloudflare workerd (wrangler 4.171.0, darwin-arm64) across identical TypeScript, Rust, and SharpFlare (NetWasm &amp; .NET 12 NativeAOT WASI) workers. Total gzipped upload: 305.4 KB on NetWasm (~10× under the 3 MB Free limit) and 730.9 KB on .NET 12 WASI (~4.2× under the 3 MB Free limit).</p>
+      <div class="bench-row" data-generator="rust"><span class="bench-label">Rust</span><span class="bench-bar" style="--value: 0.591"></span><span class="bench-value">0.217 ms</span></div>
+      <div class="bench-row" data-generator="sharpflare"><span class="bench-label">SharpFlare (.NET 12)</span><span class="bench-bar" style="--value: 0.864"></span><span class="bench-value">0.317 ms</span></div>
+      <div class="bench-row" data-generator="sharpflare"><span class="bench-label">SharpFlare (NetWasm)</span><span class="bench-bar" style="--value: 0.935"></span><span class="bench-value">0.343 ms</span></div>
+      <div class="bench-row" data-generator="typescript"><span class="bench-label">TypeScript</span><span class="bench-bar" style="--value: 1"></span><span class="bench-value">0.367 ms</span></div>
+      <p class="bench-note">Measured directly on Cloudflare workerd (2026-12-17, wrangler 4.176.2 bundles, linux-x64) across identical TypeScript, Rust, and SharpFlare (NetWasm 0.17.1 &amp; .NET 12 NativeAOT WASI) workers. Total gzipped upload: 298.1 KB on NetWasm (&gt;10× under the 3 MB Free limit; 99.7 KB without JSON) and 739.3 KB on .NET 12 WASI (~4.2× under the 3 MB Free limit; 330.9 KB without JSON).</p>
     </div>
     <p><a class="button button--ghost" href="{{ meta.base }}benchmarks/">Read full benchmark results &amp; methodology</a></p>
   </section>

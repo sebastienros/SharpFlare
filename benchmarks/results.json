@@ -1,11 +1,13 @@
 {
-  "timestamp": "2026-12-22T06:19:53.131Z",
+  "timestamp": "2026-12-24T13:02:20.939Z",
   "environment": {
     "platform": "linux-x64",
     "node": "v22.23.5",
-    "wrangler": "4.176.2",
+    "wrangler": "4.177.0",
     "workerd": "workerd 2026-12-17 v8 16.0.141.12",
-    "dotnet": "12.0.100-alpha.1.26618.118",
+    "dotnet": "12.0.100-alpha.1.26623.101",
+    "netwasm": "0.18.0-preview.1",
+    "wasiSdk": "34.0",
     "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)"
   },
   "runtimes": {
@@ -14,376 +16,22 @@
       "bundle": {
         "totalRawKb": 2.7,
         "totalGzipKb": 1.1,
+        "totalBrotliKb": 1,
         "wasmRawKb": 0,
         "wasmGzipKb": 0,
+        "wasmBrotliKb": 0,
         "jsRawKb": 2.7,
-        "jsGzipKb": 1.1
+        "jsGzipKb": 1.1,
+        "jsBrotliKb": 1
       },
       "coldStart": {
         "firstRequestMs": {
-          "mean": 2.991,
-          "p50": 2.354,
-          "p95": 5.808,
-          "p99": 5.808,
-          "min": 2.092,
-          "max": 5.808
-        },
-        "handlerMs": {
-          "mean": 0.4,
-          "p50": 0,
-          "p95": 1,
-          "p99": 1,
-          "min": 0,
-          "max": 1
-        }
-      },
-      "memory": {
-        "workerdIdleRssMb": 60.8,
-        "workerdPeakRssMb": 111.6
-      },
-      "workloads": {
-        "plaintext": {
-          "requests": 600,
-          "concurrency": 16,
-          "rps": 3694.7,
-          "latencyMs": {
-            "mean": 4.294,
-            "p50": 3.916,
-            "p95": 9.14,
-            "p99": 16.542,
-            "min": 1.1,
-            "max": 17.164
-          },
-          "handlerMs": {
-            "mean": 0.01,
-            "p50": 0,
-            "p95": 0,
-            "p99": 1,
-            "min": 0,
-            "max": 1
-          }
-        },
-        "json": {
-          "requests": 600,
-          "concurrency": 16,
-          "rps": 2409.5,
-          "latencyMs": {
-            "mean": 6.597,
-            "p50": 6.327,
-            "p95": 11.127,
-            "p99": 12.08,
-            "min": 2.371,
-            "max": 12.491
-          },
-          "handlerMs": {
-            "mean": 0.15,
-            "p50": 0,
-            "p95": 1,
-            "p99": 1,
-            "min": 0,
-            "max": 4
-          }
-        },
-        "compute100k": {
-          "requests": 300,
-          "concurrency": 8,
-          "rps": 1967.7,
-          "latencyMs": {
-            "mean": 4.016,
-            "p50": 3.668,
-            "p95": 7.346,
-            "p99": 9.366,
-            "min": 1.27,
-            "max": 9.67
-          },
-          "handlerMs": {
-            "mean": 0.367,
-            "p50": 0,
-            "p95": 1,
-            "p99": 1,
-            "min": 0,
-            "max": 3
-          }
-        },
-        "kvRead": {
-          "requests": 500,
-          "concurrency": 16,
-          "rps": 6313.2,
-          "latencyMs": {
-            "mean": 2.517,
-            "p50": 1.999,
-            "p95": 5.976,
-            "p99": 7.568,
-            "min": 0.716,
-            "max": 8.53
-          },
-          "handlerMs": {
-            "mean": 0.462,
-            "p50": 0,
-            "p95": 1,
-            "p99": 3,
-            "min": 0,
-            "max": 3
-          }
-        }
-      }
-    },
-    "rust": {
-      "name": "Rust (Wasm)",
-      "bundle": {
-        "totalRawKb": 439.9,
-        "totalGzipKb": 153,
-        "wasmRawKb": 401.4,
-        "wasmGzipKb": 145.5,
-        "jsRawKb": 38.5,
-        "jsGzipKb": 7.5
-      },
-      "coldStart": {
-        "firstRequestMs": {
-          "mean": 6.117,
-          "p50": 6.437,
-          "p95": 6.612,
-          "p99": 6.612,
-          "min": 5.174,
-          "max": 6.612
-        },
-        "handlerMs": {
-          "mean": 1.6,
-          "p50": 2,
-          "p95": 2,
-          "p99": 2,
-          "min": 1,
-          "max": 2
-        }
-      },
-      "memory": {
-        "workerdIdleRssMb": 67.3,
-        "workerdPeakRssMb": 110.5
-      },
-      "workloads": {
-        "plaintext": {
-          "requests": 600,
-          "concurrency": 16,
-          "rps": 4624.1,
-          "latencyMs": {
-            "mean": 3.427,
-            "p50": 2.666,
-            "p95": 6.221,
-            "p99": 19.098,
-            "min": 1.014,
-            "max": 19.982
-          },
-          "handlerMs": {
-            "mean": 0.01,
-            "p50": 0,
-            "p95": 0,
-            "p99": 1,
-            "min": 0,
-            "max": 1
-          }
-        },
-        "json": {
-          "requests": 600,
-          "concurrency": 16,
-          "rps": 4221.9,
-          "latencyMs": {
-            "mean": 3.758,
-            "p50": 3.037,
-            "p95": 7.538,
-            "p99": 9.4,
-            "min": 0.971,
-            "max": 9.534
-          },
-          "handlerMs": {
-            "mean": 0.367,
-            "p50": 0,
-            "p95": 1,
-            "p99": 3,
-            "min": 0,
-            "max": 4
-          }
-        },
-        "compute100k": {
-          "requests": 300,
-          "concurrency": 8,
-          "rps": 2538.4,
-          "latencyMs": {
-            "mean": 3.125,
-            "p50": 2.843,
-            "p95": 4.532,
-            "p99": 6.407,
-            "min": 1.389,
-            "max": 6.592
-          },
-          "handlerMs": {
-            "mean": 0.217,
-            "p50": 0,
-            "p95": 1,
-            "p99": 1,
-            "min": 0,
-            "max": 1
-          }
-        },
-        "kvRead": {
-          "requests": 500,
-          "concurrency": 16,
-          "rps": 4469.4,
-          "latencyMs": {
-            "mean": 3.55,
-            "p50": 3.042,
-            "p95": 7.19,
-            "p99": 10.716,
-            "min": 1.141,
-            "max": 10.858
-          },
-          "handlerMs": {
-            "mean": 0.666,
-            "p50": 1,
-            "p95": 1,
-            "p99": 2,
-            "min": 0,
-            "max": 5
-          }
-        }
-      }
-    },
-    "csharp": {
-      "name": "SharpFlare (NetWasm)",
-      "bundle": {
-        "totalRawKb": 1026.1,
-        "totalGzipKb": 298.1,
-        "wasmRawKb": 841.8,
-        "wasmGzipKb": 247.2,
-        "jsRawKb": 184.3,
-        "jsGzipKb": 50.9
-      },
-      "coldStart": {
-        "firstRequestMs": {
-          "mean": 16.147,
-          "p50": 16.54,
-          "p95": 17.832,
-          "p99": 17.832,
-          "min": 14.279,
-          "max": 17.832
-        },
-        "handlerMs": {
-          "mean": 0.4,
-          "p50": 0,
-          "p95": 1,
-          "p99": 1,
-          "min": 0,
-          "max": 1
-        }
-      },
-      "memory": {
-        "workerdIdleRssMb": 80.3,
-        "workerdPeakRssMb": 118.7
-      },
-      "workloads": {
-        "plaintext": {
-          "requests": 600,
-          "concurrency": 16,
-          "rps": 4988.4,
-          "latencyMs": {
-            "mean": 3.176,
-            "p50": 2.173,
-            "p95": 7.516,
-            "p99": 21.093,
-            "min": 0.941,
-            "max": 22.243
-          },
-          "handlerMs": {
-            "mean": 0.012,
-            "p50": 0,
-            "p95": 0,
-            "p99": 1,
-            "min": 0,
-            "max": 1
-          }
-        },
-        "json": {
-          "requests": 600,
-          "concurrency": 16,
-          "rps": 3092.2,
-          "latencyMs": {
-            "mean": 5.143,
-            "p50": 4.629,
-            "p95": 10.505,
-            "p99": 12.003,
-            "min": 2.036,
-            "max": 12.009
-          },
-          "handlerMs": {
-            "mean": 0.497,
-            "p50": 0,
-            "p95": 1,
-            "p99": 2,
-            "min": 0,
-            "max": 4
-          }
-        },
-        "compute100k": {
-          "requests": 300,
-          "concurrency": 8,
-          "rps": 1826.2,
-          "latencyMs": {
-            "mean": 4.336,
-            "p50": 4.122,
-            "p95": 5.325,
-            "p99": 8.896,
-            "min": 2.195,
-            "max": 9.343
-          },
-          "handlerMs": {
-            "mean": 0.343,
-            "p50": 0,
-            "p95": 1,
-            "p99": 1,
-            "min": 0,
-            "max": 1
-          }
-        },
-        "kvRead": {
-          "requests": 500,
-          "concurrency": 16,
-          "rps": 4408,
-          "latencyMs": {
-            "mean": 3.597,
-            "p50": 3.272,
-            "p95": 5.483,
-            "p99": 6.756,
-            "min": 2.213,
-            "max": 6.978
-          },
-          "handlerMs": {
-            "mean": 0.736,
-            "p50": 1,
-            "p95": 1,
-            "p99": 2,
-            "min": 0,
-            "max": 2
-          }
-        }
-      }
-    },
-    "csharpWasi": {
-      "name": "SharpFlare (.NET 12 WASI)",
-      "bundle": {
-        "totalRawKb": 2029.6,
-        "totalGzipKb": 739.3,
-        "wasmRawKb": 2000.6,
-        "wasmGzipKb": 730.5,
-        "jsRawKb": 29,
-        "jsGzipKb": 8.8
-      },
-      "coldStart": {
-        "firstRequestMs": {
-          "mean": 16.556,
-          "p50": 16.675,
-          "p95": 18.544,
-          "p99": 18.544,
-          "min": 14.575,
-          "max": 18.544
+          "mean": 3.372,
+          "p50": 3.243,
+          "p95": 4.022,
+          "p99": 4.022,
+          "min": 3.074,
+          "max": 4.022
         },
         "handlerMs": {
           "mean": 0.8,
@@ -395,24 +43,24 @@
         }
       },
       "memory": {
-        "workerdIdleRssMb": 96.3,
-        "workerdPeakRssMb": 132.9
+        "workerdIdleRssMb": 60.4,
+        "workerdPeakRssMb": 112.7
       },
       "workloads": {
         "plaintext": {
           "requests": 600,
           "concurrency": 16,
-          "rps": 3832.7,
+          "rps": 2839.9,
           "latencyMs": {
-            "mean": 4.134,
-            "p50": 3.186,
-            "p95": 9.872,
-            "p99": 18.526,
-            "min": 1.024,
-            "max": 18.554
+            "mean": 5.572,
+            "p50": 4.673,
+            "p95": 11.749,
+            "p99": 17.259,
+            "min": 2.031,
+            "max": 18.027
           },
           "handlerMs": {
-            "mean": 0.02,
+            "mean": 0.015,
             "p50": 0,
             "p95": 0,
             "p99": 1,
@@ -423,20 +71,142 @@
         "json": {
           "requests": 600,
           "concurrency": 16,
-          "rps": 3815.2,
+          "rps": 1917.8,
           "latencyMs": {
-            "mean": 4.152,
-            "p50": 2.915,
-            "p95": 8.177,
-            "p99": 10.502,
-            "min": 1.506,
-            "max": 10.723
+            "mean": 8.291,
+            "p50": 7.449,
+            "p95": 13.754,
+            "p99": 16.098,
+            "min": 3.384,
+            "max": 18.835
           },
           "handlerMs": {
-            "mean": 0.393,
+            "mean": 0.182,
             "p50": 0,
             "p95": 1,
-            "p99": 2,
+            "p99": 1,
+            "min": 0,
+            "max": 5
+          }
+        },
+        "compute100k": {
+          "requests": 300,
+          "concurrency": 8,
+          "rps": 976.9,
+          "latencyMs": {
+            "mean": 8.118,
+            "p50": 7.923,
+            "p95": 10.415,
+            "p99": 12.461,
+            "min": 1.988,
+            "max": 13.956
+          },
+          "handlerMs": {
+            "mean": 0.83,
+            "p50": 1,
+            "p95": 1,
+            "p99": 1,
+            "min": 0,
+            "max": 2
+          }
+        },
+        "kvRead": {
+          "requests": 500,
+          "concurrency": 16,
+          "rps": 3201.8,
+          "latencyMs": {
+            "mean": 4.894,
+            "p50": 4.176,
+            "p95": 9.249,
+            "p99": 11.759,
+            "min": 1.519,
+            "max": 11.86
+          },
+          "handlerMs": {
+            "mean": 0.672,
+            "p50": 1,
+            "p95": 2,
+            "p99": 3,
+            "min": 0,
+            "max": 7
+          }
+        }
+      }
+    },
+    "rust": {
+      "name": "Rust (Wasm)",
+      "bundle": {
+        "totalRawKb": 439.9,
+        "totalGzipKb": 153,
+        "totalBrotliKb": 123,
+        "wasmRawKb": 401.4,
+        "wasmGzipKb": 145.5,
+        "wasmBrotliKb": 116.4,
+        "jsRawKb": 38.5,
+        "jsGzipKb": 7.5,
+        "jsBrotliKb": 6.6
+      },
+      "coldStart": {
+        "firstRequestMs": {
+          "mean": 10.138,
+          "p50": 9.609,
+          "p95": 12.544,
+          "p99": 12.544,
+          "min": 9.386,
+          "max": 12.544
+        },
+        "handlerMs": {
+          "mean": 2.8,
+          "p50": 3,
+          "p95": 4,
+          "p99": 4,
+          "min": 2,
+          "max": 4
+        }
+      },
+      "memory": {
+        "workerdIdleRssMb": 67.1,
+        "workerdPeakRssMb": 111.4
+      },
+      "workloads": {
+        "plaintext": {
+          "requests": 600,
+          "concurrency": 16,
+          "rps": 2543.9,
+          "latencyMs": {
+            "mean": 6.235,
+            "p50": 4.75,
+            "p95": 13.213,
+            "p99": 17.621,
+            "min": 2.755,
+            "max": 21.384
+          },
+          "handlerMs": {
+            "mean": 0.035,
+            "p50": 0,
+            "p95": 0,
+            "p99": 1,
+            "min": 0,
+            "max": 3
+          }
+        },
+        "json": {
+          "requests": 600,
+          "concurrency": 16,
+          "rps": 2152.5,
+          "latencyMs": {
+            "mean": 7.372,
+            "p50": 6.205,
+            "p95": 14.13,
+            "p99": 15.246,
+            "min": 2.859,
+            "max": 15.412
+          },
+          "handlerMs": {
+            "mean": 0.582,
+            "p50": 0,
+            "p95": 2,
+            "p99": 3,
             "min": 0,
             "max": 4
           }
@@ -444,17 +214,17 @@
         "compute100k": {
           "requests": 300,
           "concurrency": 8,
-          "rps": 2076.1,
+          "rps": 1355.5,
           "latencyMs": {
-            "mean": 3.825,
-            "p50": 3.707,
-            "p95": 4.885,
-            "p99": 6.458,
-            "min": 3.043,
-            "max": 6.532
+            "mean": 5.836,
+            "p50": 5.455,
+            "p95": 8.784,
+            "p99": 10.264,
+            "min": 2.092,
+            "max": 12.473
           },
           "handlerMs": {
-            "mean": 0.317,
+            "mean": 0.463,
             "p50": 0,
             "p95": 1,
             "p99": 1,
@@ -465,22 +235,388 @@
         "kvRead": {
           "requests": 500,
           "concurrency": 16,
-          "rps": 4448.2,
+          "rps": 2251.4,
           "latencyMs": {
-            "mean": 3.543,
-            "p50": 3.056,
-            "p95": 6.509,
-            "p99": 7.829,
-            "min": 1.389,
-            "max": 7.883
+            "mean": 7.039,
+            "p50": 5.651,
+            "p95": 16.712,
+            "p99": 22.2,
+            "min": 1.404,
+            "max": 22.621
           },
           "handlerMs": {
-            "mean": 0.688,
+            "mean": 1.398,
+            "p50": 1,
+            "p95": 5,
+            "p99": 7,
+            "min": 0,
+            "max": 10
+          }
+        }
+      }
+    },
+    "csharpO3": {
+      "name": "SharpFlare (NetWasm O3)",
+      "bundle": {
+        "totalRawKb": 1778,
+        "totalGzipKb": 391.4,
+        "totalBrotliKb": 276.8,
+        "wasmRawKb": 1593.6,
+        "wasmGzipKb": 340.5,
+        "wasmBrotliKb": 232.6,
+        "jsRawKb": 184.4,
+        "jsGzipKb": 50.9,
+        "jsBrotliKb": 44.2
+      },
+      "coldStart": {
+        "firstRequestMs": {
+          "mean": 30.467,
+          "p50": 29.461,
+          "p95": 35.536,
+          "p99": 35.536,
+          "min": 28.05,
+          "max": 35.536
+        },
+        "handlerMs": {
+          "mean": 0.6,
+          "p50": 1,
+          "p95": 1,
+          "p99": 1,
+          "min": 0,
+          "max": 1
+        }
+      },
+      "memory": {
+        "workerdIdleRssMb": 84.7,
+        "workerdPeakRssMb": 124.1
+      },
+      "workloads": {
+        "plaintext": {
+          "requests": 600,
+          "concurrency": 16,
+          "rps": 1615.4,
+          "latencyMs": {
+            "mean": 9.822,
+            "p50": 8.963,
+            "p95": 16.111,
+            "p99": 29.721,
+            "min": 4.064,
+            "max": 32.5
+          },
+          "handlerMs": {
+            "mean": 0.042,
+            "p50": 0,
+            "p95": 0,
+            "p99": 1,
+            "min": 0,
+            "max": 1
+          }
+        },
+        "json": {
+          "requests": 600,
+          "concurrency": 16,
+          "rps": 1473.7,
+          "latencyMs": {
+            "mean": 10.799,
+            "p50": 9.733,
+            "p95": 21.472,
+            "p99": 23.636,
+            "min": 2.693,
+            "max": 24.031
+          },
+          "handlerMs": {
+            "mean": 0.84,
+            "p50": 1,
+            "p95": 3,
+            "p99": 4,
+            "min": 0,
+            "max": 7
+          }
+        },
+        "compute100k": {
+          "requests": 300,
+          "concurrency": 8,
+          "rps": 1084.8,
+          "latencyMs": {
+            "mean": 7.311,
+            "p50": 6.744,
+            "p95": 10.991,
+            "p99": 12.709,
+            "min": 2.465,
+            "max": 14.733
+          },
+          "handlerMs": {
+            "mean": 0.633,
             "p50": 1,
             "p95": 1,
+            "p99": 1,
+            "min": 0,
+            "max": 2
+          }
+        },
+        "kvRead": {
+          "requests": 500,
+          "concurrency": 16,
+          "rps": 2528.7,
+          "latencyMs": {
+            "mean": 6.27,
+            "p50": 5.948,
+            "p95": 9.645,
+            "p99": 10.233,
+            "min": 3.075,
+            "max": 10.299
+          },
+          "handlerMs": {
+            "mean": 0.982,
+            "p50": 1,
+            "p95": 2,
             "p99": 3,
             "min": 0,
             "max": 3
+          }
+        }
+      }
+    },
+    "csharp": {
+      "name": "SharpFlare (NetWasm Oz)",
+      "bundle": {
+        "totalRawKb": 997.9,
+        "totalGzipKb": 290.8,
+        "totalBrotliKb": 229.7,
+        "wasmRawKb": 813.6,
+        "wasmGzipKb": 239.8,
+        "wasmBrotliKb": 185.4,
+        "jsRawKb": 184.4,
+        "jsGzipKb": 50.9,
+        "jsBrotliKb": 44.3
+      },
+      "coldStart": {
+        "firstRequestMs": {
+          "mean": 26.866,
+          "p50": 25.569,
+          "p95": 30.161,
+          "p99": 30.161,
+          "min": 24.582,
+          "max": 30.161
+        },
+        "handlerMs": {
+          "mean": 0.8,
+          "p50": 1,
+          "p95": 1,
+          "p99": 1,
+          "min": 0,
+          "max": 1
+        }
+      },
+      "memory": {
+        "workerdIdleRssMb": 80.3,
+        "workerdPeakRssMb": 119.4
+      },
+      "workloads": {
+        "plaintext": {
+          "requests": 600,
+          "concurrency": 16,
+          "rps": 2449.8,
+          "latencyMs": {
+            "mean": 6.47,
+            "p50": 5.5,
+            "p95": 9.999,
+            "p99": 26.081,
+            "min": 2.135,
+            "max": 26.647
+          },
+          "handlerMs": {
+            "mean": 0.035,
+            "p50": 0,
+            "p95": 0,
+            "p99": 1,
+            "min": 0,
+            "max": 1
+          }
+        },
+        "json": {
+          "requests": 600,
+          "concurrency": 16,
+          "rps": 1633.2,
+          "latencyMs": {
+            "mean": 9.742,
+            "p50": 8.712,
+            "p95": 19.332,
+            "p99": 25.594,
+            "min": 2.797,
+            "max": 29.964
+          },
+          "handlerMs": {
+            "mean": 0.827,
+            "p50": 1,
+            "p95": 2,
+            "p99": 4,
+            "min": 0,
+            "max": 8
+          }
+        },
+        "compute100k": {
+          "requests": 300,
+          "concurrency": 8,
+          "rps": 1085.3,
+          "latencyMs": {
+            "mean": 7.3,
+            "p50": 6.834,
+            "p95": 11.778,
+            "p99": 14.396,
+            "min": 2.468,
+            "max": 14.462
+          },
+          "handlerMs": {
+            "mean": 0.67,
+            "p50": 1,
+            "p95": 1,
+            "p99": 1,
+            "min": 0,
+            "max": 1
+          }
+        },
+        "kvRead": {
+          "requests": 500,
+          "concurrency": 16,
+          "rps": 2387.5,
+          "latencyMs": {
+            "mean": 6.623,
+            "p50": 6.198,
+            "p95": 10.72,
+            "p99": 12.274,
+            "min": 1.728,
+            "max": 12.529
+          },
+          "handlerMs": {
+            "mean": 1.136,
+            "p50": 1,
+            "p95": 2,
+            "p99": 7,
+            "min": 0,
+            "max": 7
+          }
+        }
+      }
+    },
+    "csharpWasi": {
+      "name": "SharpFlare (.NET 12 WASI)",
+      "bundle": {
+        "totalRawKb": 1997.3,
+        "totalGzipKb": 676.3,
+        "totalBrotliKb": 505.1,
+        "wasmRawKb": 1968.3,
+        "wasmGzipKb": 667.5,
+        "wasmBrotliKb": 497,
+        "jsRawKb": 29,
+        "jsGzipKb": 8.8,
+        "jsBrotliKb": 8
+      },
+      "coldStart": {
+        "firstRequestMs": {
+          "mean": 33.224,
+          "p50": 34.418,
+          "p95": 37.21,
+          "p99": 37.21,
+          "min": 28.405,
+          "max": 37.21
+        },
+        "handlerMs": {
+          "mean": 1.4,
+          "p50": 1,
+          "p95": 2,
+          "p99": 2,
+          "min": 1,
+          "max": 2
+        }
+      },
+      "memory": {
+        "workerdIdleRssMb": 94.5,
+        "workerdPeakRssMb": 133.1
+      },
+      "workloads": {
+        "plaintext": {
+          "requests": 600,
+          "concurrency": 16,
+          "rps": 2412.2,
+          "latencyMs": {
+            "mean": 6.577,
+            "p50": 5.901,
+            "p95": 10.953,
+            "p99": 21.306,
+            "min": 2.355,
+            "max": 23.445
+          },
+          "handlerMs": {
+            "mean": 0.038,
+            "p50": 0,
+            "p95": 0,
+            "p99": 1,
+            "min": 0,
+            "max": 1
+          }
+        },
+        "json": {
+          "requests": 600,
+          "concurrency": 16,
+          "rps": 2133.8,
+          "latencyMs": {
+            "mean": 7.447,
+            "p50": 6.054,
+            "p95": 14.093,
+            "p99": 15.17,
+            "min": 2.726,
+            "max": 15.522
+          },
+          "handlerMs": {
+            "mean": 0.698,
+            "p50": 1,
+            "p95": 2,
+            "p99": 6,
+            "min": 0,
+            "max": 7
+          }
+        },
+        "compute100k": {
+          "requests": 300,
+          "concurrency": 8,
+          "rps": 1102.5,
+          "latencyMs": {
+            "mean": 7.183,
+            "p50": 6.803,
+            "p95": 9.897,
+            "p99": 10.545,
+            "min": 2.142,
+            "max": 14.472
+          },
+          "handlerMs": {
+            "mean": 0.637,
+            "p50": 1,
+            "p95": 1,
+            "p99": 2,
+            "min": 0,
+            "max": 4
+          }
+        },
+        "kvRead": {
+          "requests": 500,
+          "concurrency": 16,
+          "rps": 2686.8,
+          "latencyMs": {
+            "mean": 5.909,
+            "p50": 5.235,
+            "p95": 11.415,
+            "p99": 12.639,
+            "min": 1.303,
+            "max": 16.755
+          },
+          "handlerMs": {
+            "mean": 1.14,
+            "p50": 1,
+            "p95": 2,
+            "p99": 4,
+            "min": 0,
+            "max": 4
           }
         }
       }

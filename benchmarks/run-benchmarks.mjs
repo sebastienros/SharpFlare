@@ -133,22 +133,26 @@ async function warmHttpClient() {
   }
 }
 
-function prepareBundle(workerDir) {
+function prepareBundle(workerDir, extraEnv = {}) {
   const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "sharpflare-bench-"));
   execSync(`npx --yes wrangler deploy --dry-run --outdir "${outDir}"`, {
     cwd: workerDir,
     stdio: "pipe",
-    env: { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false" },
+    env: { ...process.env, ...extraEnv, CI: "1", WRANGLER_SEND_METRICS: "false" },
   });
 
   let totalRaw = 0;
   let totalGzip = 0;
+  let totalBrotli = 0;
   let wasmRaw = 0;
   let wasmGzip = 0;
+  let wasmBrotli = 0;
   let jsRaw = 0;
   let jsGzip = 0;
+  let jsBrotli = 0;
   const jsFiles = [];
   const wasmFiles = [];
+  const brotliOpts = { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 } };
 
   function walk(dir, relPrefix = "") {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -164,15 +168,19 @@ function prepareBundle(workerDir) {
         }
         const bytes = fs.readFileSync(full);
         const gz = zlib.gzipSync(bytes, { level: 9 });
+        const br = zlib.brotliCompressSync(bytes, brotliOpts);
         totalRaw += bytes.length;
         totalGzip += gz.length;
+        totalBrotli += br.length;
         if (entry.name.endsWith(".wasm")) {
           wasmRaw += bytes.length;
           wasmGzip += gz.length;
+          wasmBrotli += br.length;
           wasmFiles.push(rel);
         } else {
           jsRaw += bytes.length;
           jsGzip += gz.length;
+          jsBrotli += br.length;
           if (entry.name.endsWith(".js") || entry.name.endsWith(".mjs")) {
             jsFiles.push(rel);
           }
@@ -226,10 +234,13 @@ export default {
     bundle: {
       totalRawKb: Number((totalRaw / 1024).toFixed(1)),
       totalGzipKb: Number((totalGzip / 1024).toFixed(1)),
+      totalBrotliKb: Number((totalBrotli / 1024).toFixed(1)),
       wasmRawKb: Number((wasmRaw / 1024).toFixed(1)),
       wasmGzipKb: Number((wasmGzip / 1024).toFixed(1)),
+      wasmBrotliKb: Number((wasmBrotli / 1024).toFixed(1)),
       jsRawKb: Number((jsRaw / 1024).toFixed(1)),
       jsGzipKb: Number((jsGzip / 1024).toFixed(1)),
+      jsBrotliKb: Number((jsBrotli / 1024).toFixed(1)),
     },
     cleanup() {
       fs.rmSync(outDir, { recursive: true, force: true });
@@ -424,16 +435,16 @@ async function runLoad(url, init, totalRequests, concurrency, warmupRequests = 4
   };
 }
 
-async function benchmarkRuntime(workerdBin, name, workerDir, basePort) {
+async function benchmarkRuntime(workerdBin, name, workerDir, basePort, extraEnv = {}) {
   console.log(`\n========================================`);
   console.log(`Benchmarking: ${name}`);
   console.log(`========================================`);
 
-  const prepared = prepareBundle(workerDir);
+  const prepared = prepareBundle(workerDir, extraEnv);
   try {
     const { bundle } = prepared;
     console.log(
-      `Bundle: ${bundle.totalRawKb} KB raw / ${bundle.totalGzipKb} KB gzip (wasm: ${bundle.wasmRawKb} KB raw / ${bundle.wasmGzipKb} KB gzip, js: ${bundle.jsRawKb} KB raw / ${bundle.jsGzipKb} KB gzip)`
+      `Bundle: ${bundle.totalRawKb} KB raw / ${bundle.totalGzipKb} KB gzip / ${bundle.totalBrotliKb} KB brotli11 (wasm: ${bundle.wasmRawKb} KB raw / ${bundle.wasmGzipKb} KB gzip / ${bundle.wasmBrotliKb} KB brotli11, js: ${bundle.jsRawKb} KB raw / ${bundle.jsGzipKb} KB gzip / ${bundle.jsBrotliKb} KB brotli11)`
     );
 
     // Cold-start measurement: 5 fresh workerd starts, measuring first GET /plaintext
@@ -502,7 +513,7 @@ async function benchmarkRuntime(workerdBin, name, workerDir, basePort) {
         `JSON POST:     ${jsonBench.rps} req/s | p50=${jsonBench.latencyMs.p50}ms p95=${jsonBench.latencyMs.p95}ms p99=${jsonBench.latencyMs.p99}ms | handler=${jsonBench.handlerMs?.mean ?? "n/a"}ms`
       );
 
-      const computeBench = await runLoad(`${srv.url}/compute?n=100000`, undefined, 300, 8, 40);
+      const computeBench = await runLoad(`${srv.url}/compute?n=100000`, undefined, 300, 8, 80);
       console.log(
         `CPU Sieve 100k:${computeBench.rps} req/s | p50=${computeBench.latencyMs.p50}ms p95=${computeBench.latencyMs.p95}ms p99=${computeBench.latencyMs.p99}ms | handler=${computeBench.handlerMs?.mean ?? "n/a"}ms`
       );
@@ -535,6 +546,21 @@ async function benchmarkRuntime(workerdBin, name, workerDir, basePort) {
   }
 }
 
+function readPinnedVersions() {
+  let netwasm = null;
+  let wasiSdk = null;
+  try {
+    const globalJson = JSON.parse(fs.readFileSync(path.join(rootDir, "global.json"), "utf8"));
+    netwasm = globalJson?.["msbuild-sdks"]?.["NetWasm.Sdk"] ?? null;
+  } catch {}
+  try {
+    const props = fs.readFileSync(path.join(rootDir, "Directory.Build.props"), "utf8");
+    const m = props.match(/<SharpFlareWasiSdkVersion>([^<]+)<\/SharpFlareWasiSdkVersion>/);
+    if (m) wasiSdk = m[1].trim();
+  } catch {}
+  return { netwasm, wasiSdk };
+}
+
 async function main() {
   const wranglerVersion = execSync("npx --yes wrangler --version", { encoding: "utf8" })
     .trim()
@@ -543,6 +569,7 @@ async function main() {
   const workerdVersion = execSync(`"${workerdBin}" --version`, { encoding: "utf8" })
     .trim()
     .replace(/\s+/g, " ");
+  const pinned = readPinnedVersions();
 
   await warmHttpClient();
 
@@ -554,6 +581,8 @@ async function main() {
       wrangler: wranglerVersion,
       workerd: workerdVersion,
       dotnet: execSync("dotnet --version", { encoding: "utf8" }).trim(),
+      netwasm: pinned.netwasm,
+      wasiSdk: pinned.wasiSdk,
       rustc: execSync("rustc --version", { encoding: "utf8" }).trim(),
     },
     runtimes: {},
@@ -571,17 +600,26 @@ async function main() {
     path.join(rootDir, "benchmarks", "rust-worker"),
     18940
   );
+  // Build and benchmark NetWasm O3 before Oz so benchmarks/csharp-worker finishes in its default Oz state.
+  results.runtimes.csharpO3 = await benchmarkRuntime(
+    workerdBin,
+    "SharpFlare (NetWasm O3)",
+    path.join(rootDir, "benchmarks", "csharp-worker"),
+    18980,
+    { NetWasmOptimization: "O3" }
+  );
   results.runtimes.csharp = await benchmarkRuntime(
     workerdBin,
-    "SharpFlare (NetWasm)",
+    "SharpFlare (NetWasm Oz)",
     path.join(rootDir, "benchmarks", "csharp-worker"),
-    18980
+    19020,
+    { NetWasmOptimization: "Oz" }
   );
   results.runtimes.csharpWasi = await benchmarkRuntime(
     workerdBin,
     "SharpFlare (.NET 12 WASI)",
     path.join(rootDir, "benchmarks", "csharp-wasi-worker"),
-    19020
+    19060
   );
 
   const outPath = path.join(rootDir, "benchmarks", "results.json");

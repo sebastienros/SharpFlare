@@ -74,5 +74,5 @@ npx wrangler deploy --dry-run --outdir dist
 ```
 
 :::note[Plan size limits]
-Cloudflare enforces a **3 MB** compressed (gzip) upload limit on the Workers Free plan and **10 MB** compressed on the Workers Paid plan. Because `SharpFlare.Sdk` strips unused WASI modules automatically via binary Wasm import inspection, a minimal HTTP Worker without `System.Text.Json` compiles to **157.4 KB raw Wasm / 99.7 KB total gzipped upload** on `net10.0-netwasm` (**868.3 KB raw Wasm / 330.9 KB total gzipped upload** on `net12.0-wasi`), and a feature-rich API Worker with `CfRouter`, `System.Text.Json`, and KV bindings uploads at **298.1 KB gzipped** on `net10.0-netwasm` (**739.3 KB gzipped** on `net12.0-wasi`).
+Cloudflare enforces a **3 MB** compressed (gzip) upload limit on the Workers Free plan and **10 MB** compressed on the Workers Paid plan. Because `SharpFlare.Sdk` strips unused WASI modules automatically via binary Wasm import inspection, a minimal HTTP Worker without `System.Text.Json` compiles to **152.0 KB raw Wasm / 98.3 KB total gzipped upload** on `net10.0-netwasm` (**865.1 KB raw Wasm / 314.2 KB total gzipped upload** on `net12.0-wasi`), and a feature-rich API Worker with `CfRouter`, `System.Text.Json`, and KV bindings uploads at **290.8 KB gzipped** on `net10.0-netwasm` (`Oz`; **391.4 KB** at `O3`) and **676.3 KB gzipped** on `net12.0-wasi`.
 :::

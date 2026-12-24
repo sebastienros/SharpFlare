@@ -100,6 +100,11 @@
   <Import Project="Sdk.targets" Sdk="NetWasm.Sdk" Version="$(SharpFlareNetWasmSdkVersion)"
           Condition="'$(_SharpFlareUseWasiRuntime)' != 'true'" />
 
+  <!-- Ensure `dotnet build` restores the NativeAOT WASI runtime pack before SharpFlarePublishWasiOnBuild invokes Publish. -->
+  <ItemGroup Condition="'$(_SharpFlareUseWasiRuntime)' == 'true' AND '$(OutputType)' == 'Exe' AND '$(PublishAotUsingRuntimePack)' == 'true'">
+    <FrameworkReference Update="Microsoft.NETCore.App" RuntimePackLabels="NativeAOT" />
+  </ItemGroup>
+
   <!-- SharpFlare's generated shim.mjs supplies 'sharpflare.host' directly via consumerModules on NetWasm. -->
   <ItemGroup Condition="'$(NetWasmGuestFramework)' == 'true' AND ('$(_NetWasmWorkerKind)' != '' OR '$(OutputType)' != 'Library')">
     <NetWasmJavaScriptModule Include="sharpflare.host" HostSupplied="true" />
